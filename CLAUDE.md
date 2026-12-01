@@ -9,6 +9,12 @@ App personal de Vicente para entrenar en un Tacx Neo 2T. Interfaz y comentarios 
 - Bucle `tick()` cada 250 ms; `second()` registra una muestra por segundo de sesión. Lo que cambia la pantalla fuera del tick (saltar, cambiar sesión, intensidad) llama a `render()` para no esperar al siguiente tick.
 - Intensidad: `run.scale` (0,5-1,5, pasos de 0,02) multiplica todos los objetivos vía `targetOf(iv)`. Las muestras guardan en `w` el objetivo ya escalado; `scaleMin`/`scaleMax` se registran solo en intervalos `work` y `step`, y la regla del sweet spot los usa.
 
+## Exportación
+
+- `sampleTimes()` da el instante real de cada muestra, estrictamente creciente (las muestras agrupadas al volver de segundo plano se reparten un segundo cada una). TCX y FIT lo usan; un hueco ≥ 3 s entre muestras se trata como pausa.
+- `fit()` es un codificador FIT 1.0 propio, sin dependencias: `def()` escribe un mensaje de definición y `msg()` los datos en el mismo orden; los valores `null` se escriben como el valor inválido del tipo. Mensajes: file_id (actividad, fabricante 255 "development"), file_creator, event (temporizador 0 inicio / 4 parada, también alrededor de cada pausa), record por segundo (pulso, cadencia, potencia), lap por intervalo (medias, intensidad según el tipo de intervalo, trigger tiempo o fin de sesión), session (ciclismo 2, indoor 6, NP, TSS ×10, IF ×1000, threshold_power) y activity. CRC-16 de tabla en `crc16()`.
+- Si se toca `fit()`, verificar con el SDK oficial (`npm i @garmin/fitsdk`, `Decoder.checkIntegrity()` y `read({includeUnknownData:true})`: un campo con clave numérica es un número de campo equivocado) o con `fitdecode` en Python, además de `tests/smoke.js`, que trae un lector FIT propio.
+
 ## Bluetooth
 
 - Rodillo: FTMS `0x1826`. Datos en Indoor Bike Data `0x2AD2`; control en `0x2AD9` (0x00 pedir control, 0x07 iniciar, 0x05 + int16 LE potencia objetivo). Las respuestas del punto de control (0x80, op, código) pasan por `onControlResponse()`: si rechaza 0x00 o 0x05 se avisa en la cabecera ("sin control").
@@ -20,7 +26,7 @@ App personal de Vicente para entrenar en un Tacx Neo 2T. Interfaz y comentarios 
 
 ## Pruebas
 
-No hay rodillo en CI. `node tests/smoke.js` (Playwright + Chromium, ~2 min) abre `index.html#x60` en modo simulación y comprueba calibración, sweet spot con intensidad arriba y abajo, saltos, pausa, exportaciones y la recuperación de sesión. Correrla tras cualquier cambio en la lógica de sesión o de resultados; si se añade una regla, añadir su caso ahí. Para probar algo a mano: modo simulación y `#x60` en la URL, completar la calibración respondiendo el esfuerzo y revisar `summaryText()`.
+No hay rodillo en CI. `node tests/smoke.js` (Playwright + Chromium, ~3 min) abre `index.html#x60` en modo simulación y comprueba calibración, sweet spot con intensidad arriba y abajo, saltos, pausa, exportaciones (FIT con lector propio, TCX, CSV), una sesión a velocidad real con pausa (cambia el hash a `#x1`) y la recuperación de sesión. Correrla tras cualquier cambio en la lógica de sesión o de resultados; si se añade una regla, añadir su caso ahí. Para probar algo a mano: modo simulación y `#x60` en la URL, completar la calibración respondiendo el esfuerzo y revisar `summaryText()`.
 
 ## Reglas de entrenamiento
 
