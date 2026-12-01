@@ -5,10 +5,18 @@ App personal de Vicente para entrenar en un Tacx Neo 2T. Interfaz y comentarios 
 ## Arquitectura
 
 - Un solo archivo, `index.html`: HTML, CSS y JS sin dependencias ni build. Mantenerlo así mientras sea manejable; si se divide, que siga abriendo con doble clic (sin bundler obligatorio).
-- Estado persistente en `localStorage` con prefijo `rodillo.` (ftp, startW, stepW, wk, history, run). `run` es la copia de seguridad de la sesión en curso: se escribe cada 10 s desde `second()`, se borra en `finish()` y `checkSaved()` la ofrece al cargar (continuar, ver resultado o descartar).
+- Estado persistente en `localStorage` con prefijo `rodillo.` (ftp, startW, stepW, wk, history, run, plan, goal, levels, ext, minutes). `run` es la copia de seguridad de la sesión en curso: se escribe cada 10 s desde `second()`, se borra en `finish()` y `checkSaved()` la ofrece al cargar (continuar, ver resultado o descartar).
+- Sesiones: `WK` son las fijas; `wkList()` antepone la propuesta del planificador (`cfg.plan`, id `plan`). `buildWorkout("plan")` copia `cfg.plan.wk` y recalcula `w` desde `p` (fracción del FTP) con el FTP actual. Tipos de intervalo: warm, work (bloques de calidad; los únicos que cuentan para `scaleMin/scaleMax`, la regla del FTP y los niveles), rest, step, cool y base (rodaje/resistencia de relleno).
 - Bucle `tick()` cada 250 ms; `second(ts)` registra una muestra por segundo de sesión con el instante que representa (las muestras recuperadas tras un bloqueo breve se reparten hacia atrás desde `Date.now()`). Si pasan más de 8 s reales entre ticks (pestaña congelada, equipo suspendido), la sesión se pausa sola en vez de fabricar muestras. Lo que cambia la pantalla fuera del tick (saltar, cambiar sesión, intensidad) llama a `render()` para no esperar al siguiente tick.
 - Potencia normalizada, IF y TSS se calculan sobre las muestras con dato de potencia (misma base que la media); los huecos por corte Bluetooth no cuentan como 0 W. Decimales con coma (`dec()`).
 - Intensidad: `run.scale` (0,5-1,5, pasos de 0,02) multiplica todos los objetivos vía `targetOf(iv)`. Las muestras guardan en `w` el objetivo ya escalado; `scaleMin`/`scaleMax` se registran solo en intervalos `work` y `step`, y la regla del sweet spot los usa.
+
+## Planificador
+
+- Carga: `loadEntries()` une el historial (con `tss`, `est`, `hard`, `zone`, `work`, `full` guardados por `saveHistory()`) y las actividades externas (`ext`, importadas o a mano; su TSS se recalcula al leer con `entryLoad()`: NP/FTP actual > TSS del archivo > pulso/umbral > tabla de esfuerzo `RPE_IF`). `trainingState()` calcula CTL/ATL/TSB día a día (42 y 7 días, TSB con los valores del día anterior), semana en curso (lunes a domingo), sesiones duras, días seguidos, monotonía de Foster, fase (`phaseOf`) y objetivo semanal (`weekTarget`, limitado por días × minutos habituales).
+- `decideSession(st, minutes, feel)` es pura y devuelve `{ zone, why[], cap?, short? }`; `pickHardZone()` elige la zona dura (rotación sweet spot → umbral → VO2max por `levels` y `hardZones`). `buildPlan(zone, minutes)` construye intervalos para exactamente esos minutos (salvo recuperación, 45 máx.) con las tablas de `ZONES` y el nivel; el sobrante va a calentamiento (+5), vuelta a la calma (+5) y un tramo "base". `proposePlan()` guarda `cfg.plan`; `updateLevels()` mueve `levels` tras responder el esfuerzo (idempotente vía `levelBase`).
+- Importación: `decodeFit()` (lector FIT general: cabeceras comprimidas, campos de desarrollador, big endian), `fitActivities()`, `tcxActivities()`, `unzip()` y `inflate()` (DecompressionStream), `addExternal()` desduplica por hora de inicio (±120 s) contra historial y `ext`.
+- Toda regla nueva del planificador va con su caso en `tests/smoke.js` (escenario `planner`) y su párrafo en el README, con la fuente.
 
 ## Exportación
 
