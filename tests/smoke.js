@@ -8,7 +8,7 @@
    en el FIT y hueco en el TCX), una sesión interrumpida que se continúa, se recupera como resultado y se descarta,
    comprobaciones unitarias con muestras sintéticas (huecos, ráfagas, datos ausentes), los parsers Bluetooth y la calibración,
    y el planificador (reglas del día, construcción exacta, modelo de carga, niveles, importación FIT/TCX/ZIP/GZ, sesión de 53 min).
-   Tarda unos cuatro minutos. Termina con código 1 si alguna comprobación falla. */
+   Tarda unos seis minutos. Termina con código 1 si alguna comprobación falla. */
 "use strict";
 const path = require("path");
 const fs = require("fs");
