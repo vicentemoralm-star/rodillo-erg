@@ -335,6 +335,11 @@ async function planner(page){
   check(bad.length === 0, "duración exacta y vatios válidos para 10-240 min en todas las zonas" + (bad.length ? " (" + bad.length + " fallos, p. ej. " + bad[0] + ")" : ""));
   const ex = await page.evaluate(() => { levels.ss = 24; const n = (z, m) => buildPlan(z, m).wk.name; return [n("ss", 53), n("ss", 47), n("ss", 31), n("thr", 53), n("vo2", 34), n("open", 25), n("rec", 60), n("end", 20)]; });
   check(ex.join("|") === "Sweet spot 3×8|Sweet spot 3×8|Resistencia 31 min|Umbral 2×8|VO2max 4×3|Activación 25 min|Recuperación 45 min|Resistencia 20 min", "sesiones de ejemplo: " + ex.join(", "));
+  const tp = await page.evaluate(() => { const a = buildPlan("thr", 53, { short:true }); levels.thr = 24; const b = buildPlan("thr", 53, { short:true }); const c = buildPlan("thr", 53); levels.thr = 16; return [a.wk.name, a.note, b.wk.name, b.note, c.wk.name]; });
+  check(tp[0] === "Umbral 2×8" && tp[1] === "" && tp[2] === "Umbral 2×8" && /acortada por el afinamiento \(16 de tus 24/.test(tp[3]) && tp[4] === "Umbral 3×8", "afinamiento: con nivel 16 no se acorta ni se dice; con nivel 24 baja a 2×8 y lo explica");
+  const rot = await page.evaluate(() => { levels.ss = 30; const base = { ctl:40, atl:45, tsb:-5, phase:{ id:"build" }, weekDone:100, target:300, hardWeek:0, maxHard:2, lastHardDays:3, hardToday:false, trainedToday:false, daysInRow:2, monotony:1.2, dataDays:30 };
+    const r = [decideSession(Object.assign({}, base, { hardZones:["ext", "ext"] }), 53, "normal").zone, decideSession(Object.assign({}, base, { hardZones:["calib"] }), 53, "normal").zone]; levels.ss = 24; return r; });
+  check(rot.join() === "ss,ss", "la rotación hacia VO2max no cuenta salidas importadas ni la calibración (" + rot.join() + ")");
 
   console.log("Planificador: reglas del día con estados sintéticos");
   const d = await page.evaluate(() => {
@@ -343,36 +348,57 @@ async function planner(page){
     const aim = goal.aim; levels.ss = 24; goal.aim = "ftp";
     const out = { fresh:z({}), fatigued:z({ tsb:-35 }), tired:z({}, 53, "cansado"), tiredShort:z({}, 40, "cansado"), hardToday:z({ hardToday:true, lastHardDays:0 }), yesterday:z({ lastHardDays:1 }),
                   weekFull:z({ hardWeek:2, lastHardDays:2 }), weekFullTsbLow:z({ hardWeek:2, tsb:-15 }), over:z({ weekDone:340, lastHardDays:1 }), short:z({}, 25), row6:z({ daysInRow:6 }),
-                  mono:z({ monotony:2.5, daysInRow:4 }), race:z({ phase:{ id:"race" } }), taper:z({ phase:{ id:"taper1" } }), tsb26:z({ tsb:-26 }), whyN:decideSession(base, 53, "normal").why.length };
+                  mono:z({ monotony:2.5, daysInRow:4 }), race:z({ phase:{ id:"race" } }), taper:z({ phase:{ id:"taper1" } }), tsb26:z({ tsb:-26 }), whyN:decideSession(base, 53, "normal").why.length,
+                  overFresh:z({ weekDone:340 }) };
     levels.ss = 30; out.thr = z({ hardZones:["ss"] }); out.vo2 = z({ hardZones:["ss", "thr"] }); out.afterVo2 = z({ hardZones:["vo2", "ss"] }); out.vo2short = z({ hardZones:["ss", "ss"] }, 34);
     goal.aim = "base"; out.base = z({ hardZones:["ss", "thr"] }); goal.aim = "maintain"; out.maint = z({ hardZones:["ss"] }); goal.aim = aim; levels.ss = 24;
     return out;
   });
   check(d.fresh === "ss" && d.thr === "thr" && d.vo2 === "vo2" && d.afterVo2 === "ss" && d.vo2short === "ss" && d.whyN >= 3, "rotación sweet spot → umbral → VO2max, con el estado explicado (" + [d.fresh, d.thr, d.vo2, d.afterVo2, d.vo2short].join(", ") + ")");
   check(d.fatigued === "rec:40" && d.tired === "easy" && d.tiredShort === "rec" && d.hardToday === "rec" && d.row6 === "rec" && d.mono === "rec", "frenos: forma < −30, cansancio, sesión dura hoy, seis días seguidos, monotonía");
-  check(d.yesterday === "end" && d.weekFull === "tempo" && d.weekFullTsbLow === "end" && d.over === "rec" && d.short === "end" && d.tsb26 === "end", "sin intensidad: 48 h, cupo semanal (tempo si hay forma), semana cumplida, poco tiempo, forma < −25");
+  check(d.yesterday === "end" && d.weekFull === "tempo" && d.weekFullTsbLow === "end" && d.over === "rec" && d.overFresh === "rec" && d.short === "end" && d.tsb26 === "end", "sin intensidad: 48 h, cupo semanal (tempo si hay forma), semana cumplida (aunque haya forma), poco tiempo, forma < −25");
+  const mh = await page.evaluate(() => { const d = goal.days, r = []; for (const n of [2, 4, 5, 6]){ goal.days = n; r.push(trainingState().maxHard); } goal.days = d; return r; });
+  check(mh.join() === "1,2,2,2" || mh.join() === "1,2,2,3", "cupo de sesiones duras: 1 con dos días, 2 con cuatro o cinco, 3 solo con seis y forma (" + mh.join() + ")");
   check(d.race === "open" && d.taper === "thr:short" && d.base === "ss" && d.maint === "thr", "fases y objetivos: activación, afinamiento, base, mantenimiento");
 
   console.log("Planificador: modelo de carga, niveles y TSS por entrada");
   const pmc = await page.evaluate(() => {
-    const today = dayKey(Date.now()), ext = []; for (let i = 1; i <= 42; i++) ext.push({ key:1e9 + i, date:dayOf(addDays(today, -i)).toISOString(), name:"x", secs:3600, tssFile:100, src:"archivo" });
+    const today = dayKey(Date.now()), ext = []; for (let i = 8; i <= 49; i++) ext.push({ key:1e9 + i, date:dayOf(addDays(today, -i)).toISOString(), name:"x", secs:3600, tssFile:100, src:"archivo" });
     const h = store.get("history", []), e = store.get("ext", []); store.set("history", []); store.set("ext", ext);
-    const st = trainingState(); store.set("history", h); store.set("ext", e);
-    return { ctl:st.ctl, atl:st.atl, tsb:st.tsb, days:st.dataDays, last7:st.monotony };
+    const st = trainingState(); store.set("ext", [ext[0]]); const one = trainingState(); store.set("history", h); store.set("ext", e);
+    return { ctl:st.ctl, atl:st.atl, tsb:st.tsb, days:st.dataDays, oneCtl:one.ctl, oneTsb:one.tsb };
   });
-  check(Math.abs(pmc.ctl - 62.14) < .3 && Math.abs(pmc.tsb + 36.19) < .3 && pmc.days === 43, "42 días de 100 TSS: fitness 62, forma −36 (" + dec2(pmc.ctl) + ", " + dec2(pmc.tsb) + ")");
+  check(Math.abs(pmc.ctl - 82.47) < .3 && Math.abs(pmc.tsb - 50.49) < .3 && pmc.days === 50, "42 días de 100 TSS y 8 de descanso: fitness 82, forma +50 (" + dec2(pmc.ctl) + ", " + dec2(pmc.tsb) + ")");
+  const seed = 100 / 9, c8 = seed + (100 - seed) / 42, a8 = seed + (100 - seed) / 7;   // una sola entrada de 100 TSS hace 8 días: se parte de su media diaria (100/9), no de cero
+  check(Math.abs(pmc.oneCtl - c8 * Math.pow(41 / 42, 8)) < .05 && Math.abs(pmc.oneTsb - (c8 * Math.pow(41 / 42, 7) - a8 * Math.pow(6 / 7, 7))) < .05, "con poca historia se parte del ritmo medio observado, no de cero (fitness " + dec2(pmc.oneCtl) + ", forma " + dec2(pmc.oneTsb) + ")");
+  const ts = await page.evaluate(() => {
+    const today = dayKey(Date.now()), h = store.get("history", []), e = store.get("ext", []);
+    const mk = (d, zone, tss) => ({ key:d, date:dayOf(addDays(today, -d)).toISOString(), name:zone, secs:3600, avgP:150, np:150, avgHr:140, rpe:6, ftp:200, ftpNew:null, tss, est:false, hard:true, zone, work:24, full:true });
+    store.set("history", [mk(5, "ss", 60), mk(3, "thr", 70), mk(1, "vo2", 65)]);
+    store.set("ext", [{ key:7e8, date:dayOf(addDays(today, -2)).toISOString(), name:"salida", secs:7200, np:160, src:"archivo", hardSecs:1200 }]);   // dura (IF 0,8 → 128 TSS, 20 min sobre el 85 %) pero no estructurada
+    const f = cfg.ftp; cfg.ftp = 200; const st = trainingState(), d = goal.days, r = goal.ramp; goal.days = 4; goal.ramp = "normal";
+    const wt = [weekTarget(50, "build", 60), weekTarget(50, "taper1", 60), weekTarget(50, "taper2", 60), weekTarget(0, "build", 600), weekTarget(50, "maintain", 600), weekTarget(20, "build", 600)];
+    goal.days = d; goal.ramp = r; cfg.ftp = f; store.set("history", h); store.set("ext", e);
+    const last7 = [0, 65, 128, 70, 0, 60, 0], mean = last7.reduce((a, b) => a + b) / 7, sd = Math.sqrt(last7.reduce((a, b) => a + (b - mean) ** 2, 0) / 7);
+    return { zones:st.hardZones.join(), lastHardDays:st.lastHardDays, daysInRow:st.daysInRow, mono:st.monotony, monoRef:mean / sd, wt:wt.map(Math.round).join(), hardN:st.entries.filter(x => x.hard).length };
+  });
+  check(ts.zones === "vo2,thr,ss" && ts.lastHardDays === 1 && ts.daysInRow === 3 && Math.abs(ts.mono - ts.monoRef) < 1e-9 && ts.hardN === 4, "estado: zonas duras recientes en orden (solo estructuradas), última dura ayer, tres días seguidos, monotonía de Foster (" + JSON.stringify([ts.zones, ts.lastHardDays, ts.daysInRow, dec2(ts.mono)]) + ")");
+  check(ts.wt === "260,182,130,168,350,308", "objetivo semanal: tope 4 d × 60 min × 65 = 260; afinamiento 70 % y 50 %; suelo 100 + 42 × 4 = 168 sin fitness; mantener 7 × 50; 7 × 20 + 168 (" + ts.wt + ")");
   const lv = await page.evaluate(() => {
     const mk = (doneAll, scaleMin, rpe) => ({ wk:{ planned:24, zone:"ss" }, summary:{ zone:"ss", doneAll, scaleMin, rpe } }), r = [];
     for (const [a, b, c] of [[true, 1, 6], [true, 1, 8], [true, 1, 9], [false, 1, 6], [true, .94, 8], [false, 1, 8]]){ levels.ss = 24; r.push(updateLevels(mk(a, b, c)) + " → " + levels.ss); }
+    levels.ss = 30; updateLevels(mk(false, 1, 8)); r.push("30/24 → " + levels.ss);   // sesión más corta que el nivel: baja un escalón desde el nivel, no desde la sesión
+    levels.ss = 30; updateLevels(mk(true, 1, 6)); r.push("30/24 ok → " + levels.ss);
     levels.ss = 24; store.set("levels", levels); return r;
   });
-  check(lv.map(x => x.split("→ ")[1]).join() === "27,24,16,24,16,16" && /27 min/.test(lv[0]), "niveles: 24 → 27 con esfuerzo 6; igual con 8; baja a 16 con 9, o con 8 si no se completó o se bajó la intensidad");
+  check(lv.map(x => x.split("→ ")[1]).join() === "27,24,16,24,16,16,24,30" && /27 min/.test(lv[0]), "niveles: 24 → 27 con esfuerzo 6; igual con 8; baja a 16 con 9, o con 8 si no se completó o se bajó la intensidad; desde 30 una sesión de 24 fallida deja 24 y una buena no sube");
   const el = await page.evaluate(() => {
     const old = goal.lthr, f = cfg.ftp; goal.lthr = 160; cfg.ftp = 200;
-    const r = [{ secs:3600, np:170 }, { secs:3600, avgHr:144 }, { secs:3600, rpe:4 }, { secs:3600 }, { secs:3600, avgHr:144, rpe:7 }].map(entryLoad);
+    const r = [{ secs:3600, np:170 }, { secs:3600, avgHr:144 }, { secs:3600, rpe:4 }, { secs:3600 }, { secs:3600, avgHr:144, rpe:7 }, { secs:3600, np:150, hardSecs:1500 }, { secs:10800, np:140 }, { secs:3600, avgHr:110 }].map(entryLoad);
     goal.lthr = old; cfg.ftp = f; return r;
   });
-  check(el.map(x => Math.round(x.tss * 100) / 100).join() === "72.25,81,42.25,42.25,72.25" && !el[0].est && el[0].hard && el[1].est && !el[1].hard && el[4].hard, "TSS por entrada: NP/FTP exacto (IF 0,85 → dura), pulso/umbral, esfuerzo 4, sin datos, esfuerzo 7 manda sobre el pulso");
+  check(el.map(x => Math.round(x.tss * 100) / 100).join() === "72.25,71.48,42.25,42.25,72.25,56.25,147,31.36" && !el[0].est && el[0].hard && el[1].est && !el[1].hard && el[4].hard && el[5].hard && el[6].hard && !el[2].hard,
+        "TSS por entrada: NP/FTP exacto (IF 0,85 → dura), pulso 90 % del umbral → IF 0,85 por zonas (71), esfuerzo 4, sin datos, esfuerzo 7 manda; 25 min sobre el 85 % → dura; 3 h → dura; pulso 69 % → 31");
 
   console.log("Planificador: 53 min sin historial, de principio a fin");
   await page.evaluate(() => { store.set("history", []); store.set("ext", []); store.del("plan"); store.set("ftp", 200); store.set("minutes", 60); levels.ss = 24; store.set("levels", levels); });
@@ -380,14 +406,20 @@ async function planner(page){
   await page.fill("#inMin", "53"); await page.click("#btnPlan");
   check((await text(page, "planName")) === "Sweet spot 3×8" && (await text(page, "planDur")) === "53 min", "propuesta para 53 min sin historial: sweet spot 3×8 de 53 min");
   const why = await text(page, "planWhy");
-  check(/Total 53 min: calentamiento 15 min, 3 × 8 min al 88 % \(175 W\) con 4 min suaves entre medio, vuelta a la calma 6 min\./.test(why) && /Fitness 0/.test(why) && /sube a 27 min/.test(why), "explicación con estado, estructura, vatios y progresión");
-  check(await page.$eval("#wk-plan", r => !!r), "la propuesta aparece en la lista de sesiones");
+  check(/Total 53 min: calentamiento 15 min, 3 × 8 min al 88 % \(175 W\) con 4 min suaves entre medio, vuelta a la calma 6 min\. Carga ≈ \d+ TSS/.test(why) && /Fitness 0/.test(why) && /Semana: 0 de 168 TSS previstos, 0 de 2 sesiones duras/.test(why) && /sube a 27 min/.test(why), "explicación con estado, semana, estructura, vatios, carga y progresión");
+  check(await page.$eval("#wk-plan", r => r.checked) && (await text(page, "ivName")) === "Sweet spot 3×8", "la propuesta queda seleccionada y dibujada en la lista de sesiones");
   await page.click("#btnUsePlan");
   check(await page.evaluate(() => !!run && run.wk.id === "plan" && run.wk.iv.length === 8 && run.wk.iv.reduce((a, x) => a + x.dur, 0) === 53 * 60 && run.wk.iv[2].w === 175), "Usar esta sesión la empieza con el perfil propuesto");
   await waitResults(page);
   await page.click('#rpeScale button[data-v="6"]');
   const rb = await text(page, "resBody");
   check(/FTP propuesto\s*204 W/.test(rb) && /la próxima vez propongo 27 min/.test(rb), "resultado: sube el FTP 2 % y el nivel de sweet spot a 27 min");
+  const long = await page.evaluate(() => {
+    const r = JSON.parse(JSON.stringify(lastRun)); r.wk.iv.push({ name:"Resistencia", dur:7200, p:.65, w:130, type:"base" });   // misma sesión con dos horas de relleno: ya no es comparable al 3×8
+    let t = r.samples[r.samples.length - 1].ts; for (let k = 0; k < 7200; k++) r.samples.push({ ts:t += 1000, i:8, w:130, p:130, hr:130, cad:88 });
+    r.sessionRpe = 9; const a = summarize(r); r.sessionRpe = 6; const b = summarize(r); return [a.ftpNew ?? null, a.why, b.ftpNew ?? null];
+  });
+  check(long[0] === null && /no el FTP/.test(long[1]) && long[2] === 204, "una sesión de sweet spot con dos horas de relleno no baja el FTP por el esfuerzo, pero sí lo sube si fue fácil");
   check(await page.evaluate(() => { const h = store.get("history", [])[0]; return levels.ss === 27 && h.zone === "ss" && h.full === true && h.hard === true && Math.round(h.tss) === Math.round(lastRun.summary.tss); }), "historial con zona, cumplimiento, dureza y TSS");
   const files = await page.evaluate(() => {
     const orig = lastRun, shift = d => { const r = JSON.parse(JSON.stringify(orig)); r.startedAt -= d * 86400000; r.samples.forEach(s => s.ts -= d * 86400000); return r; };
@@ -416,7 +448,9 @@ async function planner(page){
   await page.click("#extList tbody tr:first-child button[data-del]");
   check((await page.$$eval("#extList tbody tr", r => r.length)) === 3 && (await page.$$eval("#extList select.extRpe", r => r.length)) === 1, "quitar una actividad; solo la apuntada a mano permite cambiar el esfuerzo");
   await page.selectOption("#extList select.extRpe", "7");
-  check(await page.evaluate(() => { const st = trainingState(); return st.entries.filter(e => e.hard).length === 2 && st.entries.length === 4 && Math.round(st.entries.find(e => e.src === "manual").tss) === 72; }), "esfuerzo 7 en la salida a mano: 72 TSS y cuenta como dura");
+  check(await page.evaluate(() => { const st = trainingState(); return st.entries.filter(e => e.hard).length === 4 && st.entries.length === 4 && Math.round(st.entries.find(e => e.src === "manual").tss) === 72 && store.get("ext", []).every(e => e.src === "manual" || (e.hardSecs >= 1400 && e.hardSecs <= 1440)); }),
+        "esfuerzo 7 en la salida a mano: 72 TSS y cuenta como dura; los sweet spot importados cuentan como duros por sus 24 min sobre el 85 % del FTP");
+  check(await page.evaluate(() => { const st = trainingState(); return st.habitual === 53 && st.target <= 4 * 53 / 60 * 65 + .01 && st.target >= 100; }), "objetivo semanal acotado por los minutos habituales (mediana 53 min)");
   await page.selectOption("#inAim", "event"); await page.fill("#inEvent", await page.evaluate(() => addDays(dayKey(Date.now()), 10)));
   check(/afinamiento/.test(await text(page, "loadStat")) && (await page.$$eval("#nextTbl tbody tr", r => r.map(x => x.textContent))).some(x => /semana del evento/.test(x)), "evento en 10 días: fase de afinamiento y semana del evento en las próximas semanas");
   await page.selectOption("#inAim", "ftp"); await page.fill("#inSeed", "5");
@@ -426,6 +460,84 @@ async function planner(page){
   check(weeks.length >= 1 && weeks.length <= 2 && /\(esta\)/.test(weeks[weeks.length - 1]), "tabla de semanas: la última fila es la semana en curso (" + weeks.length + " filas)");
 }
 const dec2 = x => Math.round(x * 100) / 100;
+
+
+// FIT sintético con cabeceras de marca de tiempo comprimida (tipo local 2) y un campo de desarrollador, como los de algunos relojes Garmin.
+function makeFit(t0, n, power, hr){
+  const out = [], w8 = v => out.push(v & 0xFF), w16 = v => { w8(v); w8(v >> 8); }, w32 = v => { w16(v); w16(v >>> 16); };
+  const EPOCH = 631065600, ft = t => t - EPOCH;
+  w8(0x41); w8(0); w8(0); w16(20); w8(3); [[253, 4, 0x86], [7, 2, 0x84], [3, 1, 0x02]].forEach(([a, b, c]) => { w8(a); w8(b); w8(c); });   // local 1: record con marca de tiempo
+  w8(0x62); w8(0); w8(0); w16(20); w8(2); [[7, 2, 0x84], [3, 1, 0x02]].forEach(([a, b, c]) => { w8(a); w8(b); w8(c); }); w8(1); w8(0); w8(2); w8(0);   // local 2: record sin marca, con un campo de desarrollador de 2 bytes
+  w8(0x40); w8(0); w8(0); w16(18); w8(5); [[253, 4, 0x86], [2, 4, 0x86], [8, 4, 0x86], [5, 1, 0x00], [20, 2, 0x84]].forEach(([a, b, c]) => { w8(a); w8(b); w8(c); });   // local 0: session
+  w8(1); w32(ft(t0)); w16(power); w8(hr);
+  for (let i = 1; i < n; i++){ w8(0xC0 | (ft(t0 + i) & 0x1F)); w16(power); w8(hr); w16(0x1234); }   // comprimidos, tipo local 2
+  w8(0); w32(ft(t0 + n - 1)); w32(ft(t0 - 1)); w32(n * 1000); w8(2); w16(power);
+  const data = Buffer.from(out), file = Buffer.alloc(14 + data.length + 2);
+  const crc = (b, from, to) => { let c = 0; for (let i = from; i < to; i++){ c ^= b[i]; for (let k = 0; k < 8; k++) c = (c & 1) ? (c >>> 1) ^ 0xA001 : c >>> 1; } return c; };
+  file[0] = 14; file[1] = 0x10; file.writeUInt16LE(2100, 2); file.writeUInt32LE(data.length, 4); file.write(".FIT", 8); file.writeUInt16LE(crc(file, 0, 12), 12);
+  data.copy(file, 14); file.writeUInt16LE(crc(file, 0, 14 + data.length), 14 + data.length);
+  return file;
+}
+
+async function planner2(page){
+  console.log("Planificador: casos de la revisión (calibración sin FTP, sesión abandonada, bloque saltado, FIT comprimido, ZIP mixto, límites)");
+  const up = async (name, data) => {
+    await page.setInputFiles("#inImport", [{ name, mimeType:"application/octet-stream", buffer:Buffer.from(data) }]);
+    await waitFor(page, () => document.getElementById("importMsg").textContent !== "", "importación de " + name, 20000);
+    const m = await text(page, "importMsg"); await page.evaluate(() => { document.getElementById("importMsg").textContent = ""; }); return m;
+  };
+  await page.evaluate(() => { levels.ss = 24; store.set("levels", levels); });   // el escenario anterior dejó el nivel en 27
+  const t0 = Math.floor(Date.now() / 1000) - 20 * 86400;   // fechas que no choquen con las importaciones del escenario anterior
+  const m1 = await up("reloj.fit", makeFit(t0, 1500, 180, 150));
+  check(/reloj \(.*\): 34 TSS$/.test(m1) && await page.evaluate(() => { const e = store.get("ext", []).find(x => x.name === "reloj"); return e && e.secs === 1500 && e.avgP === 180 && e.np === 180 && e.hardSecs === 1500; }),
+        "FIT con cabeceras comprimidas y campo de desarrollador: 1500 registros, 180 W, 25 min sobre el 85 % (" + m1 + ")");
+  const m2 = await up("strava.zip", makeZip([{ name:"activities.csv", data:"id,nombre\n1,x\n" }, { name:"roto.fit", data:"xx" }, { name:"bueno.fit", data:makeFit(t0 - 86400, 600, 120, 120) }]));
+  check(/bueno \(.*\): \d+ TSS/.test(m2) && /roto\.fit: /.test(m2) && !/activities/.test(m2), "ZIP mixto: se importa el FIT bueno, se avisa del roto y se ignora el CSV (" + m2 + ")");
+  await page.fill("#inExtDate", await page.evaluate(() => addDays(dayKey(Date.now()), 30))); await page.fill("#inExtMin", "60"); await page.fill("#inExtRpe", "8"); await page.click("#btnExtAdd");
+  check(/fecha en el futuro/.test(await text(page, "importMsg")) && (await page.$eval("#inExtDate", e => e.max)) === await page.evaluate(() => dayKey(Date.now())), "una fecha futura se rechaza y el campo tiene tope en hoy");
+  await page.fill("#inExtDate", await page.evaluate(() => addDays(dayKey(Date.now()), -1))); await page.fill("#inExtMin", "100000"); await page.click("#btnExtAdd");
+  check(/5-600/.test(await text(page, "importMsg")), "minutos fuera de rango rechazados");
+  check(await page.evaluate(() => { const a = goal.aim, d = goal.eventDate, h = store.get("history", []), e = store.get("ext", []); store.set("history", []); store.set("ext", []); goal.aim = "event"; goal.eventDate = addDays(dayKey(Date.now()), 10);
+        const st = trainingState(), dec = decideSession(Object.assign({}, st, { lastHardDays:1 }), 60, "normal"); goal.aim = a; goal.eventDate = d; store.set("history", h); store.set("ext", e);
+        return st.target === 70 && dec.zone === "end"; }), "afinamiento sin historial: objetivo semanal 70 (no 0) y resistencia en un día no duro");
+  const skip = await page.evaluate(() => {
+    const wk = buildPlan("ss", 53).wk, S = []; let t = 1700000000;   // sweet spot 3×8 de 53 min; se omite el último bloque entero
+    wk.iv.forEach((iv, i) => { if (iv.type === "work" && i === 6) return; for (let k = 0; k < iv.dur; k++) S.push({ ts:t++ * 1000, i, w:iv.w, p:iv.w, hr:130, cad:90 }); });
+    const r = { wk, samples:S, rpe:{}, sessionRpe:6, startedAt:1700000000000, ftpAtStart:200, scaleMin:1, scaleMax:1 }; r.summary = summarize(r);
+    const before = levels.ss; const msg = updateLevels(r); const after = levels.ss; levels.ss = before; store.set("levels", levels);
+    return { doneAll:r.summary.doneAll, work:r.summary.work, hard:r.summary.hard, why:r.summary.why, before, after, msg };
+  });
+  check(skip.doneAll === false && skip.work === 16 && skip.hard && skip.after === skip.before && /No completaste los tres bloques/.test(skip.why) && /se mantiene/.test(skip.msg), "bloque final saltado: no cuenta como completa, el nivel no sube y la regla del FTP coincide");
+
+  console.log("Planificador: sin FTP propone la calibración y la calibración funciona");
+  await page.evaluate(() => { store.set("history", []); store.set("ext", []); store.del("plan"); store.del("ftp"); });
+  await page.reload(); await page.click("#btnSim");
+  await page.fill("#inMin", "40"); await page.click("#btnPlan");
+  check((await text(page, "planName")) === "Calibración suave" && /Sin FTP/.test(await text(page, "planWhy")), "sin FTP la propuesta es la calibración suave");
+  await page.click("#btnUsePlan");
+  check(await page.evaluate(() => !!run && run.wk.id === "plan" && run.wk.zone === "calib"), "la calibración propuesta empieza");
+  await page.evaluate(() => { run.idx = 2; run.tInt = 0; run.askIdx = null; });   // directo al escalón 1
+  await waitFor(page, () => run.askIdx === 2, "pregunta del escalón 1");
+  await page.click("#btnPause"); await page.click('#rpeScale button[data-v="7"]'); await page.click("#btnPause");
+  check(await page.evaluate(() => run.stopAfter === 2), "marcar 7 detiene la calibración propuesta tras ese escalón");
+  await waitResults(page);
+  check(/FTP provisorio/.test(await text(page, "resBody")) && await page.evaluate(() => lastRun.summary.ftpNew === 90 && cfg.plan.done === true && store.get("history", [])[0].hard === true), "resultado de calibración (FTP provisorio 90 W), plan marcado como hecho y sesión dura");
+  check(await hidden(page, "rpeBox"), "la calibración propuesta no pide el esfuerzo de la sesión completa");
+  await page.click("#btnNew");
+
+  console.log("Planificador: una sesión intensa abandonada en el calentamiento no cuenta como dura");
+  await page.evaluate(() => { store.set("history", []); store.del("plan"); store.set("ftp", 200); });
+  await page.reload(); await page.click("#btnSim");
+  await page.fill("#inMin", "53"); await page.click("#btnPlan"); await page.click("#btnUsePlan");
+  await waitSecs(page, 45, "cuarenta y cinco segundos de calentamiento");
+  await page.click("#btnStop"); await waitResults(page); await page.click('#rpeScale button[data-v="3"]');
+  check(await page.evaluate(() => store.get("history", [])[0].hard === false && store.get("history", [])[0].work === 0), "sesión abandonada en el calentamiento: no es dura");
+  await page.click("#btnNew"); await page.click("#btnPlan");
+  check((await text(page, "planName")) === "Sweet spot 3×8", "la siguiente propuesta sigue siendo intensa (" + await text(page, "planName") + ")");
+  await page.fill("#inFtp", "250");
+  check(/\(220 W\)/.test(await text(page, "planWhy")) && !/\(175 W\)/.test(await text(page, "planWhy")), "al cambiar el FTP la explicación muestra los vatios nuevos");
+  await page.fill("#inFtp", "200");
+}
 
 (async () => {
   const browser = await chromium.launch();
@@ -447,6 +559,7 @@ const dec2 = x => Math.round(x * 100) / 100;
     check(rows === 6, "historial con 6 sesiones (" + rows + ")");
     await synthetic(page);
     await planner(page);
+    await planner2(page);
   } catch(e){ console.log("  ERROR " + e.message); failures++; }
   check(errors.length === 0, "sin errores de JavaScript" + (errors.length ? ": " + errors.join(" | ") : ""));
   await browser.close();
