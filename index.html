@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rodillo ERG</title>
+<style>
+/* Layout: cabecera con conexiones, fila de cuatro instrumentos, perfil de la sesión, controles. */
+:root{
+  --bg:#f3f1ec; --surface:#ffffff; --ink:#1b2430; --muted:#66707d; --line:#d9d5cc;
+  --target:#b4541a; --power:#0f5e8c; --hr:#b3263a; --ok:#2c7a4b; --warn:#a56a00;
+  --font: "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#131a22; --surface:#1c2530; --ink:#e9edf2; --muted:#93a0af; --line:#2e3a48;
+    --target:#f0935a; --power:#6cbcf0; --hr:#f07a8a; --ok:#6fcf97; --warn:#e5b454;
+    color-scheme: dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.45}
+.wrap{max-width:1080px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:1.25rem;margin:0;letter-spacing:.02em}
+h2{font-size:1rem;margin:0 0 8px;text-wrap:balance}
+.conn{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--power);outline-offset:2px}
+button.primary{background:var(--power);border-color:var(--power);color:#fff;font-weight:600}
+@media (prefers-color-scheme: dark){button.primary{color:#0b1622}}
+button:disabled{opacity:.45;cursor:not-allowed}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line);margin-right:6px;vertical-align:1px}
+.dot.on{background:var(--ok)} .dot.lost{background:var(--warn)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.banner{border-left:4px solid var(--warn);padding:10px 14px;background:var(--surface);border-radius:8px}
+.hidden{display:none !important}
+.setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.wk{display:flex;flex-direction:column;gap:6px}
+.wk label{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.wk label.sel{border-color:var(--power)}
+.wk small,.muted{color:var(--muted)}
+.fields{display:flex;flex-wrap:wrap;gap:12px}
+.fields label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)}
+input[type=number]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;width:110px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media (max-width:700px){.tiles{grid-template-columns:repeat(2,1fr)}}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;border-top:4px solid var(--line)}
+.tile .k{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.tile .v{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:clamp(2rem,6vw,3.4rem);font-weight:600;line-height:1.1}
+.tile .u{font-size:.85rem;color:var(--muted)}
+.tile.t{border-top-color:var(--target)} .tile.t .v{color:var(--target)}
+.tile.p{border-top-color:var(--power)} .tile.p .v{color:var(--power)}
+.tile.h{border-top-color:var(--hr)} .tile.h .v{color:var(--hr)}
+.now{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between}
+.now .name{font-size:1.3rem;font-weight:600}
+.now .left{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:1.8rem}
+canvas{width:100%;height:220px;display:block}
+.controls{display:flex;flex-wrap:wrap;gap:8px}
+.rpe{border:2px solid var(--target)}
+.rpe .scale{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rpe .scale button{min-width:44px;font-family:var(--mono);font-weight:600}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{font-size:.8rem;color:var(--muted);font-weight:500}
+.scroll{overflow-x:auto}
+.big{font-family:var(--mono);font-size:2rem;font-weight:600;color:var(--power)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#log{font-family:var(--mono);font-size:.78rem;color:var(--muted);white-space:pre-wrap;max-height:120px;overflow:auto;margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Rodillo ERG</h1>
+    <div class="conn">
+      <button id="btnTrainer"><span class="dot" id="dotTrainer"></span><span id="lblTrainer">Conectar rodillo</span></button>
+      <button id="btnHr"><span class="dot" id="dotHr"></span><span id="lblHr">Conectar banda de pulso</span></button>
+      <button id="btnSim" title="Datos simulados para probar la app sin equipos">Modo simulación</button>
+    </div>
+  </header>
+
+  <div id="noBt" class="banner hidden">Este navegador no tiene Bluetooth web. Abre este archivo en Chrome o Edge en un computador (o Chrome en Android). Puedes revisar la app con el modo simulación.</div>
+
+  <section id="setup" class="setup">
+    <div class="card">
+      <h2>Sesión</h2>
+      <div class="wk" id="wkList"></div>
+    </div>
+    <div class="card">
+      <h2>Ajustes</h2>
+      <div class="fields">
+        <label>FTP actual (W)<input type="number" id="inFtp" min="50" max="500" step="1" placeholder="sin definir"></label>
+        <label>Calibración: primer escalón (W)<input type="number" id="inStart" min="50" max="300" step="5"></label>
+        <label>Calibración: subida por escalón (W)<input type="number" id="inStep" min="5" max="40" step="5"></label>
+      </div>
+      <p class="muted" id="wkDesc" style="margin:12px 0 0"></p>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="btnStart">Empezar</button>
+        <span class="muted" id="startHint"></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="tiles" aria-live="off">
+    <div class="tile t"><div class="k">Objetivo</div><div class="v" id="vTarget">—</div><div class="u">watts</div></div>
+    <div class="tile p"><div class="k">Potencia (3 s)</div><div class="v" id="vPower">—</div><div class="u">watts</div></div>
+    <div class="tile h"><div class="k">Pulso</div><div class="v" id="vHr">—</div><div class="u">ppm</div></div>
+    <div class="tile"><div class="k">Cadencia</div><div class="v" id="vCad">—</div><div class="u">rpm</div></div>
+  </section>
+
+  <section class="card">
+    <div class="now">
+      <div><div class="name" id="ivName">Elige una sesión y conecta el rodillo</div><div class="muted" id="ivNext"></div></div>
+      <div style="text-align:right"><div class="left" id="ivLeft">--:--</div><div class="muted" id="totTime">Total 00:00</div></div>
+    </div>
+    <canvas id="chart" aria-label="Perfil de la sesión"></canvas>
+    <div class="controls" id="controls">
+      <button id="btnPause" disabled>Pausar</button>
+      <button id="btnSkip" disabled>Saltar intervalo</button>
+      <button id="btnCool" disabled>Terminar y enfriar</button>
+      <button id="btnStop" disabled>Terminar ahora</button>
+    </div>
+  </section>
+
+  <section id="rpeBox" class="card rpe hidden">
+    <strong id="rpeTitle">¿Qué tan duro fue?</strong>
+    <div class="muted">1 muy fácil · 4 cómodo, hablas normal · 7 duro, ya no salen frases completas · 10 máximo</div>
+    <div class="scale" id="rpeScale"></div>
+  </section>
+
+  <section id="results" class="card hidden">
+    <h2 id="resTitle">Resultado</h2>
+    <div id="resBody"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="btnCopy">Copiar resumen</button>
+      <button id="btnCsv">Descargar datos (CSV)</button>
+      <button id="btnTcx">Descargar para Strava (TCX)</button>
+      <button id="btnNew">Nueva sesión</button>
+      <span class="muted" id="copyMsg"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Sesiones anteriores</h2>
+    <div class="scroll" id="history"><span class="muted">Aún no hay sesiones guardadas en este navegador.</span></div>
+  </section>
+
+  <details class="card"><summary class="muted">Registro de conexión</summary><pre id="log"></pre></details>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fmt = s => { s = Math.max(0, Math.round(s)); return String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0"); };
+const avg = (a, k) => { const v = a.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((p,c)=>p+c,0)/v.length : null; };
+const rnd = x => x == null ? "—" : Math.round(x);
+function log(m){ const el = $("log"); el.textContent += new Date().toLocaleTimeString() + "  " + m + "\n"; el.scrollTop = el.scrollHeight; }
+
+/* ---------- Ajustes guardados ---------- */
+const store = {
+  get(k, d){ try { const v = localStorage.getItem("rodillo." + k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem("rodillo." + k, JSON.stringify(v)); } catch(e){} }
+};
+const cfg = { ftp: store.get("ftp", null), startW: store.get("startW", 100), stepW: store.get("stepW", 20), wk: store.get("wk", "calib") };
+
+/* ---------- Sesiones ---------- */
+function buildWorkout(id){
+  const f = cfg.ftp, pct = p => Math.round(f * p / 5) * 5;
+  if (id === "calib"){
+    const s = cfg.startW, d = cfg.stepW, iv = [
+      {name:"Calentamiento", dur:300, w:Math.round(s*0.7/5)*5, type:"warm"},
+      {name:"Calentamiento", dur:300, w:Math.round(s*0.85/5)*5, type:"warm"}];
+    for (let i = 0; i < 14; i++) iv.push({name:"Escalón " + (i+1), dur:180, w:s + d*i, type:"step", ask:true});
+    iv.push({name:"Vuelta a la calma", dur:300, w:Math.round(s*0.7/5)*5, type:"cool"});
+    return {id, name:"Calibración suave", iv};
+  }
+  if (id === "endurance") return {id, name:"Resistencia 45 min", iv:[
+    {name:"Calentamiento", dur:300, w:pct(.50), type:"warm"},
+    {name:"Resistencia", dur:2100, w:pct(.65), type:"work"},
+    {name:"Vuelta a la calma", dur:300, w:pct(.50), type:"cool"}]};
+  if (id === "sweetspot"){
+    const iv = [{name:"Calentamiento", dur:300, w:pct(.50), type:"warm"}, {name:"Calentamiento", dur:300, w:pct(.65), type:"warm"}];
+    for (let i = 1; i <= 3; i++){
+      iv.push({name:"Sweet spot " + i + " de 3", dur:480, w:pct(.88), type:"work"});
+      if (i < 3) iv.push({name:"Recuperación", dur:240, w:pct(.55), type:"rest"});
+    }
+    iv.push({name:"Vuelta a la calma", dur:300, w:pct(.50), type:"cool"});
+    return {id, name:"Sweet spot 3×8", iv};
+  }
+}
+const WK = [
+  {id:"calib", name:"Calibración suave", needsFtp:false,
+   short:"Escalones de 3 min sin llegar al fallo. Unos 30 min.",
+   desc:"Diez minutos fáciles y luego escalones de 3 minutos. Al final de cada escalón marcas qué tan duro fue. Cuando marques 7 o más, la app pasa sola a la vuelta a la calma. No hay que llegar al límite."},
+  {id:"endurance", name:"Resistencia 45 min", needsFtp:true,
+   short:"35 min al 65% del FTP.",
+   desc:"Rodaje continuo al 65% del FTP. Debería sentirse entre 3 y 4 de 10 y permitir hablar normal."},
+  {id:"sweetspot", name:"Sweet spot 3×8", needsFtp:true,
+   short:"3 bloques de 8 min al 88% del FTP. 47 min.",
+   desc:"Tres bloques de 8 minutos al 88% del FTP con 4 minutos suaves entre medio. Si al final lo sientes en 6 de 10 o menos, la app propone subir el FTP."}
+];
+
+/* ---------- Estado en vivo ---------- */
+const live = { p:null, cad:null, hr:null, pTs:0, hrTs:0, p3:[] };
+let run = null, wkPreview = null, lastRun = null, sim = false, audio = null, wakeLock = null;
+const SPEED = () => (sim && /^#x\d+$/.test(location.hash)) ? +location.hash.slice(2) : 1;
+
+/* ---------- Bluetooth ---------- */
+const TACX = "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e", TACX_RX = "6e40fec2-b5a3-f393-e0a9-e50e24dcca9e", TACX_TX = "6e40fec3-b5a3-f393-e0a9-e50e24dcca9e";
+const bt = { trainerDev:null, mode:null, cp:null, tacxTx:null, hrDev:null, lastSent:null, lastSentAt:0 };
+let gattQ = Promise.resolve();
+const enqueue = fn => (gattQ = gattQ.then(fn).catch(e => log("Error Bluetooth: " + e.message)));
+const write = (ch, bytes) => ch.writeValueWithResponse ? ch.writeValueWithResponse(bytes) : ch.writeValue(bytes);
+
+async function connectTrainer(){
+  try {
+    const dev = await navigator.bluetooth.requestDevice({
+      filters:[{services:[0x1826]}, {services:[TACX]}, {namePrefix:"Tacx"}, {namePrefix:"TACX"}],
+      optionalServices:[0x1826, 0x1818, TACX]});
+    bt.trainerDev = dev;
+    dev.addEventListener("gattserverdisconnected", () => { setConn("Trainer", "lost", "Rodillo desconectado, reintentando"); log("Rodillo desconectado"); retry(dev, setupTrainer, "Trainer"); });
+    await setupTrainer(dev);
+  } catch(e){ if (e.name !== "NotFoundError") log("No se pudo conectar el rodillo: " + e.message); }
+}
+async function setupTrainer(dev){
+  const srv = await dev.gatt.connect();
+  bt.cp = null; bt.tacxTx = null; bt.mode = null; bt.lastSent = null;
+  let ftms = null;
+  try { ftms = await srv.getPrimaryService(0x1826); } catch(e){}
+  if (ftms){
+    const data = await ftms.getCharacteristic(0x2AD2);
+    data.addEventListener("characteristicvaluechanged", e => onBikeData(e.target.value));
+    await data.startNotifications();
+    const cp = await ftms.getCharacteristic(0x2AD9);
+    cp.addEventListener("characteristicvaluechanged", e => { const v = e.target.value; if (v.byteLength >= 3 && v.getUint8(2) !== 1) log("El rodillo rechazó la orden 0x" + v.getUint8(1).toString(16) + " (código " + v.getUint8(2) + ")"); });
+    await cp.startNotifications();
+    await write(cp, Uint8Array.of(0x00));              // pedir control
+    try { await write(cp, Uint8Array.of(0x07)); } catch(e){} // iniciar
+    bt.cp = cp; bt.mode = "ftms";
+    log("Rodillo conectado por FTMS: " + (dev.name || "sin nombre"));
+  } else {
+    const svc = await srv.getPrimaryService(TACX);
+    const rx = await svc.getCharacteristic(TACX_RX);
+    rx.addEventListener("characteristicvaluechanged", e => onTacxData(e.target.value));
+    await rx.startNotifications();
+    bt.tacxTx = await svc.getCharacteristic(TACX_TX); bt.mode = "tacx";
+    log("Rodillo conectado por protocolo Tacx (FE-C sobre Bluetooth): " + (dev.name || "sin nombre"));
+  }
+  setConn("Trainer", "on", dev.name || "Rodillo conectado");
+  sendTarget(true);
+}
+async function retry(dev, setup, which){
+  for (let i = 0; i < 6; i++){
+    await new Promise(r => setTimeout(r, 2000));
+    try { await setup(dev); return; } catch(e){ log("Reintento " + (i+1) + " falló: " + e.message); }
+  }
+  setConn(which, "", which === "Trainer" ? "Conectar rodillo" : "Conectar banda de pulso");
+}
+function onBikeData(v){
+  const flags = v.getUint16(0, true); let o = 2, p = null, cad = null;
+  if (!(flags & 0x01)) o += 2;                 // velocidad instantánea
+  if (flags & 0x02) o += 2;                    // velocidad media
+  if (flags & 0x04){ cad = v.getUint16(o, true) / 2; o += 2; }
+  if (flags & 0x08) o += 2;                    // cadencia media
+  if (flags & 0x10) o += 3;                    // distancia
+  if (flags & 0x20) o += 2;                    // nivel de resistencia
+  if (flags & 0x40){ p = v.getInt16(o, true); o += 2; }
+  if (p != null) setPower(p);
+  if (cad != null) live.cad = cad;
+}
+function onTacxData(v){
+  if (v.byteLength < 12 || v.getUint8(0) !== 0xA4 || v.getUint8(4) !== 0x19) return;
+  const cad = v.getUint8(6), p = v.getUint8(9) | ((v.getUint8(10) & 0x0F) << 8);
+  if (cad !== 0xFF) live.cad = cad;
+  if (p !== 0xFFF) setPower(p);
+}
+function setPower(p){ live.p = p; live.pTs = performance.now(); }
+function writeTarget(w){
+  w = Math.max(0, Math.round(w));
+  if (bt.mode === "ftms" && bt.cp) return enqueue(() => write(bt.cp, Uint8Array.of(0x05, w & 0xFF, (w >> 8) & 0xFF)));
+  if (bt.mode === "tacx" && bt.tacxTx){
+    const q = w * 4, m = [0xA4, 0x09, 0x4F, 0x05, 0x31, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, q & 0xFF, (q >> 8) & 0xFF];
+    m.push(m.reduce((a, b) => a ^ b, 0));
+    return enqueue(() => write(bt.tacxTx, Uint8Array.from(m)));
+  }
+}
+function currentTarget(){ if (!run) return null; return run.on ? run.wk.iv[run.idx].w : Math.min(60, run.wk.iv[run.idx].w); }
+function sendTarget(force){
+  const w = currentTarget(); if (w == null) return;
+  const now = performance.now();
+  if (!force && w === bt.lastSent && now - bt.lastSentAt < 20000) return;
+  bt.lastSent = w; bt.lastSentAt = now; writeTarget(w);
+}
+async function connectHr(){
+  try {
+    const dev = await navigator.bluetooth.requestDevice({filters:[{services:[0x180D]}]});
+    bt.hrDev = dev;
+    dev.addEventListener("gattserverdisconnected", () => { setConn("Hr", "lost", "Banda desconectada, reintentando"); retry(dev, setupHr, "Hr"); });
+    await setupHr(dev);
+  } catch(e){ if (e.name !== "NotFoundError") log("No se pudo conectar la banda: " + e.message); }
+}
+async function setupHr(dev){
+  const srv = await dev.gatt.connect();
+  const ch = await (await srv.getPrimaryService(0x180D)).getCharacteristic(0x2A37);
+  ch.addEventListener("characteristicvaluechanged", e => { const v = e.target.value; live.hr = (v.getUint8(0) & 1) ? v.getUint16(1, true) : v.getUint8(1); live.hrTs = performance.now(); });
+  await ch.startNotifications();
+  setConn("Hr", "on", dev.name || "Banda conectada"); log("Banda de pulso conectada: " + (dev.name || "sin nombre"));
+}
+function setConn(which, state, label){ $("dot" + which).className = "dot " + state; $("lbl" + which).textContent = label; refreshStart(); }
+
+/* ---------- Simulación ---------- */
+let simHr = 85;
+function simStep(){
+  const w = currentTarget() ?? 0;
+  const prev = live.p ?? w;
+  setPower(Math.max(0, Math.round(prev + (w - prev) * 0.5 + (Math.random() - 0.5) * 8)));
+  live.cad = 88 + Math.round((Math.random() - 0.5) * 6);
+  simHr += ((82 + w * 0.42) - simHr) * 0.03; live.hr = Math.round(simHr); live.hrTs = performance.now();
+}
+
+/* ---------- Motor de la sesión ---------- */
+function beep(f, d){ try { if (!audio) return; const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = f; g.gain.value = 0.08; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + d); } catch(e){} }
+async function keepAwake(){ try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch(e){} }
+document.addEventListener("visibilitychange", () => { if (run && document.visibilityState === "visible") keepAwake(); });
+
+function start(){
+  const wk = buildWorkout(cfg.wk);
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); } catch(e){}
+  run = { wk, idx:0, tInt:0, tTot:0, frac:0, on:true, last:performance.now(), samples:[], rpe:{}, askIdx:null, stopAfter:null, startedAt:Date.now(), ftpAtStart:cfg.ftp };
+  $("setup").classList.add("hidden"); $("results").classList.add("hidden");
+  ["btnPause","btnSkip","btnCool","btnStop"].forEach(b => $(b).disabled = false);
+  $("btnPause").textContent = "Pausar";
+  keepAwake(); beep(1040, .2); sendTarget(true);
+}
+function tick(){
+  const now = performance.now();
+  if (now - live.pTs > 4000 && !sim) live.p = null;
+  if (now - live.hrTs > 6000 && !sim) live.hr = null;
+  if (run && run.on){
+    let dt = (now - run.last) / 1000 * SPEED(); run.last = now;
+    while (dt > 0 && run && run.on){
+      const s = Math.min(dt, 1 - run.frac); run.frac += s; dt -= s;
+      if (run.frac >= 1 - 1e-9){ run.frac = 0; second(); }
+    }
+    if (run) sendTarget(false);
+  } else if (sim && !run){ simStep(); }
+  if (live.p != null){ live.p3.push(live.p); if (live.p3.length > 12) live.p3.shift(); } else live.p3 = [];
+  render();
+}
+function second(){
+  if (sim) simStep();
+  const iv = run.wk.iv[run.idx];
+  run.samples.push({ts:Date.now(), i:run.idx, w:iv.w, p:live.p, hr:live.hr, cad:live.cad});
+  run.tInt++; run.tTot++;
+  const left = iv.dur - run.tInt;
+  if (iv.ask && left <= 45 && run.rpe[run.idx] == null && run.askIdx !== run.idx){ run.askIdx = run.idx; beep(660, .15); }
+  if (run.askIdx != null && run.askIdx < run.idx && run.tInt > 30) run.askIdx = null;
+  if (left > 0 && left <= 3) beep(880, .08);
+  if (left <= 0) advance();
+}
+function advance(){
+  const last = run.wk.iv.length - 1;
+  if (run.idx >= last){ finish(); return; }
+  run.idx = (run.stopAfter != null && run.idx >= run.stopAfter) ? last : run.idx + 1;
+  run.tInt = 0; beep(1040, .25); sendTarget(true);
+}
+function toCool(){ const last = run.wk.iv.length - 1; if (run.idx < last){ run.idx = last; run.tInt = 0; beep(1040, .25); sendTarget(true); } }
+function answerRpe(v){
+  if (!run || run.askIdx == null) return;
+  const k = run.askIdx; run.rpe[k] = v; run.askIdx = null;
+  if (run.wk.id === "calib" && v >= 7){ run.stopAfter = k; if (run.idx > k) toCool(); }
+}
+function togglePause(){
+  if (!run) return;
+  run.on = !run.on; run.last = performance.now();
+  $("btnPause").textContent = run.on ? "Pausar" : "Continuar";
+  sendTarget(true);
+}
+
+/* ---------- Resultados ---------- */
+function summarize(r){
+  const per = r.wk.iv.map((iv, i) => {
+    const s = r.samples.filter(x => x.i === i);
+    return {i, name:iv.name, type:iv.type, w:iv.w, dur:iv.dur, n:s.length, done:s.length >= iv.dur,
+            p:avg(s, "p"), hr:avg(s.slice(-60), "hr"), cad:avg(s, "cad"), rpe:r.rpe[i] ?? null};
+  }).filter(x => x.n > 0);
+  const P = r.samples.map(x => x.p ?? 0);
+  let np = null;
+  if (P.length >= 60){ let acc = 0, n = 0, sum = 0; for (let i = 0; i < P.length; i++){ sum += P[i]; if (i >= 30) sum -= P[i-30]; if (i >= 29){ acc += Math.pow(sum/30, 4); n++; } } np = Math.pow(acc/n, .25); }
+  const hrs = r.samples.map(x => x.hr).filter(x => x != null);
+  const out = {id:r.wk.id, name:r.wk.name, date:new Date(r.startedAt).toISOString(), secs:r.samples.length, avgP:avg(r.samples, "p"), np,
+               avgHr:avg(r.samples, "hr"), maxHr:hrs.length ? Math.max(...hrs) : null, kj:P.reduce((a,b)=>a+b,0)/1000, ftpAtStart:r.ftpAtStart, per, rpe:r.sessionRpe ?? null};
+  if (r.wk.id === "calib"){
+    const steps = per.filter(x => x.type === "step" && x.done);
+    const rated = steps.filter(x => x.rpe != null);
+    if (rated.some(x => x.rpe <= 6)){ out.ftpNew = Math.max(...rated.filter(x => x.rpe <= 6).map(x => x.w)); out.why = "Es el escalón más alto que terminaste marcando 6 o menos."; }
+    else if (rated.length){ out.ftpNew = Math.round(steps[0].w * 0.9 / 5) * 5; out.why = "El primer escalón ya se sintió duro, así que queda un 10% por debajo. Repite la calibración partiendo más bajo."; }
+    else if (steps.length >= 2){ out.ftpNew = steps[steps.length - 2].w; out.why = "No marcaste esfuerzo, así que queda el penúltimo escalón completo."; }
+    else if (steps.length === 1){ out.ftpNew = steps[0].w; out.why = "Solo completaste un escalón."; }
+    const pts = steps.filter(x => x.hr != null && x.p != null);
+    if (pts.length >= 3){
+      const mx = avg(pts, "p"), my = avg(pts, "hr");
+      const b = pts.reduce((a, x) => a + (x.p - mx) * (x.hr - my), 0) / pts.reduce((a, x) => a + (x.p - mx) ** 2, 0);
+      out.hrSlope = b; out.hrAt = w => my + b * (w - mx); out.hrRef = [my + b * (150 - mx)];
+    }
+  } else if (r.wk.id === "sweetspot" && r.sessionRpe != null && r.ftpAtStart){
+    const work = per.filter(x => x.type === "work");
+    const allDone = work.length === 3 && work.every(x => x.done);
+    if (!allDone){ out.ftpNew = Math.round(r.ftpAtStart * 0.98); out.why = "No completaste los tres bloques: baja 2%."; }
+    else if (r.sessionRpe <= 6){ out.ftpNew = Math.round(r.ftpAtStart * 1.02); out.why = "Completaste los tres bloques en 6 o menos: sube 2%."; }
+    else if (r.sessionRpe >= 9){ out.ftpNew = Math.round(r.ftpAtStart * 0.98); out.why = "Lo sentiste en 9 o más: baja 2%."; }
+    else out.why = "Esfuerzo dentro de lo esperado: el FTP se mantiene.";
+  }
+  return out;
+}
+function finish(){
+  writeTarget(50);
+  lastRun = run; run = null;
+  try { wakeLock && wakeLock.release(); } catch(e){}
+  ["btnPause","btnSkip","btnCool","btnStop"].forEach(b => $(b).disabled = true);
+  beep(1320, .4);
+  if (lastRun.samples.length < 30){ resetToSetup(); return; }
+  lastRun.histKey = lastRun.startedAt;
+  showResults(); saveHistory();
+}
+function showResults(){
+  const s = summarize(lastRun); lastRun.summary = s;
+  $("resTitle").textContent = s.name + ", " + fmt(s.secs) + " min";
+  let h = "";
+  if (s.ftpNew){
+    h += '<p><span class="muted">' + (s.id === "calib" ? "FTP provisorio" : "FTP propuesto") + '</span><br><span class="big">' + s.ftpNew + ' W</span></p><p>' + s.why + '</p>' +
+         '<p><button class="primary" id="btnUseFtp">Usar ' + s.ftpNew + ' W como FTP</button> <span class="muted" id="ftpMsg"></span></p>';
+  } else if (s.why) h += "<p>" + s.why + "</p>";
+  if (s.id !== "calib" && lastRun.sessionRpe == null) h += '<p class="muted">Marca arriba qué tan dura fue la sesión completa.</p>';
+  h += '<p class="muted">Potencia media ' + rnd(s.avgP) + ' W · normalizada ' + rnd(s.np) + ' W · pulso medio ' + rnd(s.avgHr) + ' · pulso máx ' + rnd(s.maxHr) + ' · ' + rnd(s.kj) + ' kJ' +
+       (s.hrSlope ? ' · el pulso sube ' + (s.hrSlope * 10).toFixed(1) + ' ppm cada 10 W' : '') + '</p>';
+  h += '<div class="scroll"><table><thead><tr><th>Intervalo</th><th>Objetivo W</th><th>Potencia W</th><th>Pulso (últ. min)</th><th>Cadencia</th><th>Esfuerzo</th><th>Tiempo</th></tr></thead><tbody>';
+  for (const x of s.per) h += "<tr><td>" + x.name + "</td><td>" + x.w + "</td><td>" + rnd(x.p) + "</td><td>" + rnd(x.hr) + "</td><td>" + rnd(x.cad) + "</td><td>" + (x.rpe ?? "—") + "</td><td>" + fmt(x.n) + (x.done ? "" : " (parcial)") + "</td></tr>";
+  h += "</tbody></table></div>";
+  $("resBody").innerHTML = h; $("results").classList.remove("hidden");
+  const b = $("btnUseFtp");
+  if (b) b.onclick = () => { cfg.ftp = s.ftpNew; store.set("ftp", cfg.ftp); $("inFtp").value = cfg.ftp; $("ftpMsg").textContent = "Guardado."; refreshStart(); };
+}
+function summaryText(){
+  const s = lastRun.summary; let t = s.name + " | " + new Date(s.date).toLocaleString() + " | " + fmt(s.secs) + "\n";
+  t += "FTP al empezar: " + (s.ftpAtStart ?? "sin definir") + (s.ftpNew ? " | FTP propuesto: " + s.ftpNew + " W" : "") + (s.rpe != null ? " | Esfuerzo sesión: " + s.rpe : "") + "\n";
+  t += "Pot. media " + rnd(s.avgP) + " W, NP " + rnd(s.np) + " W, pulso medio " + rnd(s.avgHr) + ", máx " + rnd(s.maxHr) + ", " + rnd(s.kj) + " kJ\n";
+  t += "Intervalo; objetivo W; potencia W; pulso últ. min; cadencia; esfuerzo; segundos\n";
+  for (const x of s.per) t += [x.name, x.w, rnd(x.p), rnd(x.hr), rnd(x.cad), x.rpe ?? "", x.n].join("; ") + "\n";
+  return t;
+}
+function download(name, text, type){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function fileStamp(){ return new Date(lastRun.startedAt).toISOString().slice(0, 16).replace(/[:T]/g, "-"); }
+function csv(){ return "segundo,intervalo,objetivo_w,potencia_w,pulso,cadencia\n" + lastRun.samples.map((x, i) => [i+1, lastRun.wk.iv[x.i].name, x.w, x.p ?? "", x.hr ?? "", x.cad ?? ""].join(",")).join("\n"); }
+function tcx(){
+  const s = lastRun.summary, t0 = new Date(lastRun.startedAt).toISOString();
+  let x = '<?xml version="1.0" encoding="UTF-8"?>\n<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2"><Activities><Activity Sport="Biking"><Id>' + t0 + '</Id><Lap StartTime="' + t0 + '"><TotalTimeSeconds>' + s.secs + '</TotalTimeSeconds><DistanceMeters>0</DistanceMeters><Calories>' + Math.round(s.kj) + '</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>\n';
+  lastRun.samples.forEach((p, i) => { x += "<Trackpoint><Time>" + new Date(lastRun.startedAt + i * 1000).toISOString() + "</Time>" + (p.hr != null ? "<HeartRateBpm><Value>" + p.hr + "</Value></HeartRateBpm>" : "") + (p.cad != null ? "<Cadence>" + Math.round(p.cad) + "</Cadence>" : "") + "<Extensions><ns3:TPX><ns3:Watts>" + (p.p ?? 0) + "</ns3:Watts></ns3:TPX></Extensions></Trackpoint>\n"; });
+  return x + "</Track></Lap><Notes>" + s.name + "</Notes></Activity></Activities></TrainingCenterDatabase>";
+}
+function saveHistory(){
+  const s = lastRun.summary, h = store.get("history", []).filter(x => x.key !== lastRun.histKey);
+  h.unshift({key:lastRun.histKey, date:s.date, name:s.name, secs:s.secs, avgP:rnd(s.avgP), np:rnd(s.np), avgHr:rnd(s.avgHr), rpe:s.rpe, ftp:s.ftpAtStart, ftpNew:s.ftpNew ?? null});
+  store.set("history", h.slice(0, 200)); renderHistory();
+}
+function renderHistory(){
+  const h = store.get("history", []); if (!h.length) return;
+  $("history").innerHTML = "<table><thead><tr><th>Fecha</th><th>Sesión</th><th>Tiempo</th><th>Pot. media</th><th>NP</th><th>Pulso</th><th>Esfuerzo</th><th>FTP</th></tr></thead><tbody>" +
+    h.map(x => "<tr><td>" + new Date(x.date).toLocaleDateString() + "</td><td>" + x.name + "</td><td>" + fmt(x.secs) + "</td><td>" + x.avgP + "</td><td>" + x.np + "</td><td>" + x.avgHr + "</td><td>" + (x.rpe ?? "—") + "</td><td>" + (x.ftp ?? "—") + (x.ftpNew && x.ftpNew !== x.ftp ? " → " + x.ftpNew : "") + "</td></tr>").join("") + "</tbody></table>";
+}
+function resetToSetup(){ lastRun = null; $("results").classList.add("hidden"); $("setup").classList.remove("hidden"); refreshStart(); }
+
+/* ---------- Pantalla ---------- */
+function render(){
+  const p3 = live.p3.length ? live.p3.reduce((a,b)=>a+b,0)/live.p3.length : null;
+  $("vPower").textContent = rnd(p3); $("vHr").textContent = rnd(live.hr); $("vCad").textContent = rnd(live.cad);
+  if (run){
+    const iv = run.wk.iv[run.idx], nx = run.wk.iv[run.idx + 1];
+    $("vTarget").textContent = iv.w;
+    $("ivName").textContent = iv.name + (run.on ? "" : " (en pausa)");
+    $("ivNext").textContent = run.stopAfter != null && run.idx < run.wk.iv.length - 1 ? "Después: vuelta a la calma" : nx ? "Después: " + nx.name + " a " + nx.w + " W" : "Último intervalo";
+    $("ivLeft").textContent = fmt(iv.dur - run.tInt); $("totTime").textContent = "Total " + fmt(run.tTot);
+  } else {
+    $("vTarget").textContent = "—";
+    if (!lastRun){ $("ivName").textContent = wkPreview ? wkPreview.name : "Elige una sesión"; $("ivNext").textContent = wkPreview ? "Duración máxima " + fmt(wkPreview.iv.reduce((a,x)=>a+x.dur,0)) + " min" : ""; $("ivLeft").textContent = "--:--"; $("totTime").textContent = "Total 00:00"; }
+    else { $("ivName").textContent = "Sesión terminada"; $("ivNext").textContent = ""; $("ivLeft").textContent = "00:00"; }
+  }
+  const askRun = run && run.askIdx != null, askEnd = !run && lastRun && lastRun.wk.id !== "calib" && lastRun.sessionRpe == null;
+  $("rpeBox").classList.toggle("hidden", !(askRun || askEnd));
+  if (askRun) $("rpeTitle").textContent = "¿Qué tan duro se siente el " + run.wk.iv[run.askIdx].name.toLowerCase() + " (" + run.wk.iv[run.askIdx].w + " W)?";
+  if (askEnd) $("rpeTitle").textContent = "¿Qué tan dura fue la sesión completa?";
+  draw();
+}
+function draw(){
+  const c = $("chart"), r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  if (!r.width) return;
+  if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)){ c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
+  const g = c.getContext("2d"), W = r.width, H = r.height, cs = getComputedStyle(document.documentElement), col = n => cs.getPropertyValue(n).trim();
+  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
+  const src = run || lastRun, wk = src ? src.wk : wkPreview; if (!wk) return;
+  const total = wk.iv.reduce((a, x) => a + x.dur, 0), samples = src ? src.samples : [];
+  const maxW = Math.max(...wk.iv.map(x => x.w), ...samples.map(x => x.p ?? 0), 100) * 1.15;
+  const padL = 36, padB = 18, X = t => padL + t / total * (W - padL), Y = w => (H - padB) * (1 - w / maxW);
+  g.font = "11px " + col("--mono"); g.fillStyle = col("--muted"); g.strokeStyle = col("--line"); g.lineWidth = 1;
+  const stepW = maxW > 320 ? 100 : 50;
+  for (let w = stepW; w < maxW; w += stepW){ g.beginPath(); g.moveTo(padL, Y(w)); g.lineTo(W, Y(w)); g.stroke(); g.fillText(w, 4, Y(w) + 4); }
+  let t = 0; const starts = [];
+  wk.iv.forEach((iv, i) => {
+    starts.push(t);
+    g.globalAlpha = src && src === run && i === run.idx ? .55 : .28; g.fillStyle = col("--target");
+    g.fillRect(X(t) + .5, Y(iv.w), X(t + iv.dur) - X(t) - 1, H - padB - Y(iv.w)); t += iv.dur;
+  });
+  g.globalAlpha = 1;
+  const line = (key, color, scale) => { g.beginPath(); g.strokeStyle = color; g.lineWidth = 1.6; let pen = false, n = {}; samples.forEach(s => { n[s.i] = (n[s.i] || 0) + 1; const v = s[key]; if (v == null){ pen = false; return; } const x = X(starts[s.i] + n[s.i]), y = scale(v); pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true; }); g.stroke(); };
+  line("p", col("--power"), Y);
+  line("hr", col("--hr"), v => (H - padB) * (1 - (v - 50) / 150));
+  if (run){ const x = X(starts[run.idx] + run.tInt + run.frac); g.strokeStyle = col("--ink"); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H - padB); g.stroke(); }
+  g.fillStyle = col("--muted");
+  for (let m = 0; m <= total / 60; m += total > 2400 ? 10 : 5) g.fillText(m + "'", Math.min(X(m * 60), W - 22), H - 4);
+}
+function refreshStart(){
+  const def = WK.find(x => x.id === cfg.wk), needs = def.needsFtp && !cfg.ftp, trainer = sim || (bt.trainerDev && bt.trainerDev.gatt.connected);
+  $("btnStart").disabled = needs || !trainer;
+  $("startHint").textContent = needs ? "Primero haz la calibración o escribe tu FTP." : !trainer ? "Conecta el rodillo (o activa el modo simulación) para empezar." : "";
+  $("wkDesc").textContent = def.desc;
+  wkPreview = needs ? null : buildWorkout(cfg.wk);
+  document.querySelectorAll("#wkList label").forEach(l => l.classList.toggle("sel", l.dataset.id === cfg.wk));
+}
+
+/* ---------- Inicio ---------- */
+$("wkList").innerHTML = WK.map(w => '<label data-id="' + w.id + '"><input type="radio" name="wk" id="wk-' + w.id + '" value="' + w.id + '"' + (w.id === cfg.wk ? " checked" : "") + '><span><strong>' + w.name + '</strong><br><small>' + w.short + '</small></span></label>').join("");
+$("wkList").addEventListener("change", e => { cfg.wk = e.target.value; store.set("wk", cfg.wk); refreshStart(); });
+$("rpeScale").innerHTML = Array.from({length:10}, (_, i) => '<button data-v="' + (i+1) + '">' + (i+1) + '</button>').join("");
+$("rpeScale").addEventListener("click", e => {
+  const v = +e.target.dataset.v; if (!v) return;
+  if (run) answerRpe(v);
+  else if (lastRun){ lastRun.sessionRpe = v; showResults(); saveHistory(); }
+});
+$("inFtp").value = cfg.ftp ?? ""; $("inStart").value = cfg.startW; $("inStep").value = cfg.stepW;
+$("inFtp").addEventListener("input", e => { const v = +e.target.value; cfg.ftp = v >= 50 && v <= 500 ? Math.round(v) : null; store.set("ftp", cfg.ftp); refreshStart(); });
+$("inStart").addEventListener("input", e => { const v = +e.target.value; if (v >= 50 && v <= 300){ cfg.startW = Math.round(v); store.set("startW", cfg.startW); refreshStart(); } });
+$("inStep").addEventListener("input", e => { const v = +e.target.value; if (v >= 5 && v <= 40){ cfg.stepW = Math.round(v); store.set("stepW", cfg.stepW); refreshStart(); } });
+$("btnTrainer").onclick = connectTrainer; $("btnHr").onclick = connectHr;
+$("btnSim").onclick = () => { sim = !sim; $("btnSim").textContent = sim ? "Salir de simulación" : "Modo simulación"; if (!sim){ live.p = live.hr = live.cad = null; } refreshStart(); };
+$("btnStart").onclick = start; $("btnPause").onclick = togglePause;
+$("btnSkip").onclick = () => run && advance();
+$("btnCool").onclick = () => run && toCool();
+$("btnStop").onclick = () => run && finish();
+$("btnNew").onclick = resetToSetup;
+$("btnCopy").onclick = async () => { try { await navigator.clipboard.writeText(summaryText()); $("copyMsg").textContent = "Copiado. Pégalo en el chat con Claude."; } catch(e){ $("copyMsg").textContent = "No se pudo copiar; usa la descarga CSV."; } };
+$("btnCsv").onclick = () => download("rodillo-" + fileStamp() + ".csv", csv(), "text/csv");
+$("btnTcx").onclick = () => download("rodillo-" + fileStamp() + ".tcx", tcx(), "application/vnd.garmin.tcx+xml");
+document.addEventListener("keydown", e => { if (e.code === "Space" && run && !/INPUT|BUTTON/.test(e.target.tagName)){ e.preventDefault(); togglePause(); } });
+window.addEventListener("beforeunload", e => { if (run){ e.preventDefault(); e.returnValue = ""; } });
+if (!navigator.bluetooth){ $("noBt").classList.remove("hidden"); $("btnTrainer").disabled = true; $("btnHr").disabled = true; }
+renderHistory(); refreshStart(); setInterval(tick, 250); render();
+</script>
+</body>
+</html>
