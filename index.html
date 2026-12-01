@@ -59,7 +59,10 @@ input[type=number]{font:inherit;color:var(--ink);background:var(--bg);border:1px
 .now .name{font-size:1.3rem;font-weight:600}
 .now .left{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:1.8rem}
 canvas{width:100%;height:220px;display:block}
-.controls{display:flex;flex-wrap:wrap;gap:8px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.controls .scale-ctl{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
+.controls .scale-ctl span{font-family:var(--mono);font-variant-numeric:tabular-nums;min-width:4.5ch;text-align:center}
+.banner .row{margin-top:8px}
 .rpe{border:2px solid var(--target)}
 .rpe .scale{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .rpe .scale button{min-width:44px;font-family:var(--mono);font-weight:600}
@@ -86,6 +89,11 @@ th{font-size:.8rem;color:var(--muted);font-weight:500}
 
   <div id="noBt" class="banner hidden">Este navegador no tiene Bluetooth web. Abre este archivo en Chrome o Edge en un computador (o Chrome en Android). Puedes revisar la app con el modo simulación.</div>
 
+  <div id="resume" class="banner hidden">
+    <span id="resumeTxt"></span>
+    <div class="row"><button class="primary" id="btnResume">Continuar la sesión</button><button id="btnResumeRes">Ver resultado</button><button id="btnResumeDrop">Descartar</button></div>
+  </div>
+
   <section id="setup" class="setup">
     <div class="card">
       <h2>Sesión</h2>
@@ -107,7 +115,7 @@ th{font-size:.8rem;color:var(--muted);font-weight:500}
   </section>
 
   <section class="tiles" aria-live="off">
-    <div class="tile t"><div class="k">Objetivo</div><div class="v" id="vTarget">—</div><div class="u">watts</div></div>
+    <div class="tile t"><div class="k">Objetivo</div><div class="v" id="vTarget">—</div><div class="u" id="uTarget">watts</div></div>
     <div class="tile p"><div class="k">Potencia (3 s)</div><div class="v" id="vPower">—</div><div class="u">watts</div></div>
     <div class="tile h"><div class="k">Pulso</div><div class="v" id="vHr">—</div><div class="u">ppm</div></div>
     <div class="tile"><div class="k">Cadencia</div><div class="v" id="vCad">—</div><div class="u">rpm</div></div>
@@ -115,7 +123,7 @@ th{font-size:.8rem;color:var(--muted);font-weight:500}
 
   <section class="card">
     <div class="now">
-      <div><div class="name" id="ivName">Elige una sesión y conecta el rodillo</div><div class="muted" id="ivNext"></div></div>
+      <div><div class="name" id="ivName">Elige una sesión y conecta el rodillo</div><div class="muted" id="ivNext"></div><div class="muted" id="ivAvg"></div></div>
       <div style="text-align:right"><div class="left" id="ivLeft">--:--</div><div class="muted" id="totTime">Total 00:00</div></div>
     </div>
     <canvas id="chart" aria-label="Perfil de la sesión"></canvas>
@@ -124,6 +132,7 @@ th{font-size:.8rem;color:var(--muted);font-weight:500}
       <button id="btnSkip" disabled>Saltar intervalo</button>
       <button id="btnCool" disabled>Terminar y enfriar</button>
       <button id="btnStop" disabled>Terminar ahora</button>
+      <span class="scale-ctl" title="Intensidad de la sesión (también con las flechas ↑ ↓)"><button id="btnDown" disabled aria-label="Bajar intensidad 2 %">−2 %</button><span id="scaleLbl" class="muted">100 %</span><button id="btnUp" disabled aria-label="Subir intensidad 2 %">+2 %</button></span>
     </div>
   </section>
 
@@ -164,7 +173,8 @@ function log(m){ const el = $("log"); el.textContent += new Date().toLocaleTimeS
 /* ---------- Ajustes guardados ---------- */
 const store = {
   get(k, d){ try { const v = localStorage.getItem("rodillo." + k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
-  set(k, v){ try { localStorage.setItem("rodillo." + k, JSON.stringify(v)); } catch(e){} }
+  set(k, v){ try { localStorage.setItem("rodillo." + k, JSON.stringify(v)); } catch(e){} },
+  del(k){ try { localStorage.removeItem("rodillo." + k); } catch(e){} }
 };
 const cfg = { ftp: store.get("ftp", null), startW: store.get("startW", 100), stepW: store.get("stepW", 20), wk: store.get("wk", "calib") };
 
@@ -212,24 +222,28 @@ const SPEED = () => (sim && /^#x\d+$/.test(location.hash)) ? +location.hash.slic
 
 /* ---------- Bluetooth ---------- */
 const TACX = "6e40fec1-b5a3-f393-e0a9-e50e24dcca9e", TACX_RX = "6e40fec2-b5a3-f393-e0a9-e50e24dcca9e", TACX_TX = "6e40fec3-b5a3-f393-e0a9-e50e24dcca9e";
-const bt = { trainerDev:null, mode:null, cp:null, tacxTx:null, hrDev:null, lastSent:null, lastSentAt:0 };
+const bt = { trainerDev:null, trainerName:"", mode:null, cp:null, tacxTx:null, ctrlOk:true, hrDev:null, onLost:{}, lastSent:null, lastSentAt:0 };
 let gattQ = Promise.resolve();
-const enqueue = fn => (gattQ = gattQ.then(fn).catch(e => log("Error Bluetooth: " + e.message)));
+// Cola única de escrituras GATT. Devuelve la promesa de esa escritura (puede rechazar); la cola en sí nunca se rompe.
+const enqueue = fn => { const p = gattQ.then(fn); gattQ = p.catch(e => log("Error Bluetooth: " + e.message)); return p; };
 const write = (ch, bytes) => ch.writeValueWithResponse ? ch.writeValueWithResponse(bytes) : ch.writeValue(bytes);
+const DEV = { Trainer:{key:"trainerDev", idle:"Conectar rodillo", lost:"Rodillo desconectado", what:"el rodillo"},
+              Hr:{key:"hrDev", idle:"Conectar banda de pulso", lost:"Banda desconectada", what:"la banda"} };
 
 async function connectTrainer(){
+  if (bt.trainerDev){ drop("Trainer", "Rodillo desconectado por el usuario"); return; }   // segundo clic: desconectar
   try {
     const dev = await navigator.bluetooth.requestDevice({
       filters:[{services:[0x1826]}, {services:[TACX]}, {namePrefix:"Tacx"}, {namePrefix:"TACX"}],
       optionalServices:[0x1826, 0x1818, TACX]});
-    bt.trainerDev = dev;
-    dev.addEventListener("gattserverdisconnected", () => { setConn("Trainer", "lost", "Rodillo desconectado, reintentando"); log("Rodillo desconectado"); retry(dev, setupTrainer, "Trainer"); });
+    bt.trainerDev = dev; bt.trainerName = dev.name || "Rodillo conectado";
+    watchLoss("Trainer", dev, setupTrainer);
     await setupTrainer(dev);
-  } catch(e){ if (e.name !== "NotFoundError") log("No se pudo conectar el rodillo: " + e.message); }
+  } catch(e){ drop("Trainer", e.name === "NotFoundError" ? null : "No se pudo conectar el rodillo: " + e.message); }
 }
 async function setupTrainer(dev){
   const srv = await dev.gatt.connect();
-  bt.cp = null; bt.tacxTx = null; bt.mode = null; bt.lastSent = null;
+  bt.cp = null; bt.tacxTx = null; bt.mode = null; bt.lastSent = null; bt.ctrlOk = true;
   let ftms = null;
   try { ftms = await srv.getPrimaryService(0x1826); } catch(e){}
   if (ftms){
@@ -237,10 +251,10 @@ async function setupTrainer(dev){
     data.addEventListener("characteristicvaluechanged", e => onBikeData(e.target.value));
     await data.startNotifications();
     const cp = await ftms.getCharacteristic(0x2AD9);
-    cp.addEventListener("characteristicvaluechanged", e => { const v = e.target.value; if (v.byteLength >= 3 && v.getUint8(2) !== 1) log("El rodillo rechazó la orden 0x" + v.getUint8(1).toString(16) + " (código " + v.getUint8(2) + ")"); });
+    cp.addEventListener("characteristicvaluechanged", e => onControlResponse(e.target.value));
     await cp.startNotifications();
-    await write(cp, Uint8Array.of(0x00));              // pedir control
-    try { await write(cp, Uint8Array.of(0x07)); } catch(e){} // iniciar
+    await enqueue(() => write(cp, Uint8Array.of(0x00)));                    // pedir control
+    await enqueue(() => write(cp, Uint8Array.of(0x07)).catch(() => {}));    // iniciar; algunos rodillos lo rechazan y no importa
     bt.cp = cp; bt.mode = "ftms";
     log("Rodillo conectado por FTMS: " + (dev.name || "sin nombre"));
   } else {
@@ -251,27 +265,53 @@ async function setupTrainer(dev){
     bt.tacxTx = await svc.getCharacteristic(TACX_TX); bt.mode = "tacx";
     log("Rodillo conectado por protocolo Tacx (FE-C sobre Bluetooth): " + (dev.name || "sin nombre"));
   }
-  setConn("Trainer", "on", dev.name || "Rodillo conectado");
+  if (bt.trainerDev !== dev){ try { dev.gatt.disconnect(); } catch(e){} return; }   // el usuario lo soltó mientras conectaba
+  setConn("Trainer", "on", bt.trainerName);
   sendTarget(true);
 }
-async function retry(dev, setup, which){
-  for (let i = 0; i < 6; i++){
-    await new Promise(r => setTimeout(r, 2000));
-    try { await setup(dev); return; } catch(e){ log("Reintento " + (i+1) + " falló: " + e.message); }
-  }
-  setConn(which, "", which === "Trainer" ? "Conectar rodillo" : "Conectar banda de pulso");
+function onControlResponse(v){
+  if (v.byteLength < 3 || v.getUint8(0) !== 0x80) return;
+  const op = v.getUint8(1), ok = v.getUint8(2) === 1;
+  if (!ok) log("El rodillo rechazó la orden 0x" + op.toString(16) + " (código " + v.getUint8(2) + ")");
+  if ((op === 0x00 || op === 0x05) && ok !== bt.ctrlOk){ bt.ctrlOk = ok; setConn("Trainer", ok ? "on" : "lost", ok ? bt.trainerName : "Rodillo sin control: cierra otras apps y reconecta"); }
+}
+/* Pérdida de conexión: reintenta durante ~1 min con esperas crecientes, salvo que el usuario haya soltado el dispositivo. */
+function watchLoss(which, dev, setup){
+  const d = DEV[which];
+  bt.onLost[which] = async () => {
+    if (which === "Trainer"){ bt.cp = null; bt.tacxTx = null; }
+    setConn(which, "lost", d.lost + ", reintentando"); log(d.lost);
+    for (let i = 0; i < 10 && bt[d.key] === dev; i++){
+      await new Promise(r => setTimeout(r, 2000 + i * 1000));
+      if (bt[d.key] !== dev) return;
+      try { await setup(dev); return; } catch(e){ log("Reintento " + (i+1) + " falló: " + e.message); }
+    }
+    if (bt[d.key] === dev) drop(which, "No se pudo reconectar " + d.what + "; vuelve a conectarlo a mano");
+  };
+  dev.addEventListener("gattserverdisconnected", bt.onLost[which]);
+  setConn(which, "lost", "Conectando…");
+}
+function drop(which, msg){
+  const d = DEV[which], dev = bt[d.key];
+  if (dev){ if (bt.onLost[which]) dev.removeEventListener("gattserverdisconnected", bt.onLost[which]); try { dev.gatt.disconnect(); } catch(e){} }
+  bt[d.key] = null; bt.onLost[which] = null;
+  if (which === "Trainer"){ bt.cp = null; bt.tacxTx = null; bt.mode = null; } else live.hr = null;
+  if (msg) log(msg);
+  setConn(which, "", d.idle);
 }
 function onBikeData(v){
-  const flags = v.getUint16(0, true); let o = 2, p = null, cad = null;
-  if (!(flags & 0x01)) o += 2;                 // velocidad instantánea
-  if (flags & 0x02) o += 2;                    // velocidad media
-  if (flags & 0x04){ cad = v.getUint16(o, true) / 2; o += 2; }
-  if (flags & 0x08) o += 2;                    // cadencia media
-  if (flags & 0x10) o += 3;                    // distancia
-  if (flags & 0x20) o += 2;                    // nivel de resistencia
-  if (flags & 0x40){ p = v.getInt16(o, true); o += 2; }
-  if (p != null) setPower(p);
-  if (cad != null) live.cad = cad;
+  try {
+    const flags = v.getUint16(0, true); let o = 2, p = null, cad = null;
+    if (!(flags & 0x01)) o += 2;                 // velocidad instantánea
+    if (flags & 0x02) o += 2;                    // velocidad media
+    if (flags & 0x04){ cad = v.getUint16(o, true) / 2; o += 2; }
+    if (flags & 0x08) o += 2;                    // cadencia media
+    if (flags & 0x10) o += 3;                    // distancia
+    if (flags & 0x20) o += 2;                    // nivel de resistencia
+    if (flags & 0x40){ p = v.getInt16(o, true); o += 2; }
+    if (p != null) setPower(p);
+    if (cad != null) live.cad = cad;
+  } catch(e){ /* paquete más corto de lo que anuncian sus flags: se ignora */ }
 }
 function onTacxData(v){
   if (v.byteLength < 12 || v.getUint8(0) !== 0xA4 || v.getUint8(4) !== 0x19) return;
@@ -282,14 +322,16 @@ function onTacxData(v){
 function setPower(p){ live.p = p; live.pTs = performance.now(); }
 function writeTarget(w){
   w = Math.max(0, Math.round(w));
-  if (bt.mode === "ftms" && bt.cp) return enqueue(() => write(bt.cp, Uint8Array.of(0x05, w & 0xFF, (w >> 8) & 0xFF)));
-  if (bt.mode === "tacx" && bt.tacxTx){
+  // Si la característica cambió (reconexión) antes de que la cola llegue a esta escritura, se descarta en silencio.
+  if (bt.mode === "ftms" && bt.cp){ const ch = bt.cp; enqueue(() => bt.cp === ch ? write(ch, Uint8Array.of(0x05, w & 0xFF, (w >> 8) & 0xFF)) : null).catch(() => {}); }
+  else if (bt.mode === "tacx" && bt.tacxTx){
     const q = w * 4, m = [0xA4, 0x09, 0x4F, 0x05, 0x31, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, q & 0xFF, (q >> 8) & 0xFF];
     m.push(m.reduce((a, b) => a ^ b, 0));
-    return enqueue(() => write(bt.tacxTx, Uint8Array.from(m)));
+    const ch = bt.tacxTx; enqueue(() => bt.tacxTx === ch ? write(ch, Uint8Array.from(m)) : null).catch(() => {});
   }
 }
-function currentTarget(){ if (!run) return null; return run.on ? run.wk.iv[run.idx].w : Math.min(60, run.wk.iv[run.idx].w); }
+const targetOf = iv => Math.round(iv.w * (run ? run.scale : 1));   // objetivo con la intensidad aplicada
+function currentTarget(){ if (!run) return null; const w = targetOf(run.wk.iv[run.idx]); return run.on ? w : Math.min(60, w); }
 function sendTarget(force){
   const w = currentTarget(); if (w == null) return;
   const now = performance.now();
@@ -297,18 +339,20 @@ function sendTarget(force){
   bt.lastSent = w; bt.lastSentAt = now; writeTarget(w);
 }
 async function connectHr(){
+  if (bt.hrDev){ drop("Hr", "Banda desconectada por el usuario"); return; }
   try {
     const dev = await navigator.bluetooth.requestDevice({filters:[{services:[0x180D]}]});
     bt.hrDev = dev;
-    dev.addEventListener("gattserverdisconnected", () => { setConn("Hr", "lost", "Banda desconectada, reintentando"); retry(dev, setupHr, "Hr"); });
+    watchLoss("Hr", dev, setupHr);
     await setupHr(dev);
-  } catch(e){ if (e.name !== "NotFoundError") log("No se pudo conectar la banda: " + e.message); }
+  } catch(e){ drop("Hr", e.name === "NotFoundError" ? null : "No se pudo conectar la banda: " + e.message); }
 }
 async function setupHr(dev){
   const srv = await dev.gatt.connect();
   const ch = await (await srv.getPrimaryService(0x180D)).getCharacteristic(0x2A37);
   ch.addEventListener("characteristicvaluechanged", e => { const v = e.target.value; live.hr = (v.getUint8(0) & 1) ? v.getUint16(1, true) : v.getUint8(1); live.hrTs = performance.now(); });
   await ch.startNotifications();
+  if (bt.hrDev !== dev){ try { dev.gatt.disconnect(); } catch(e){} return; }
   setConn("Hr", "on", dev.name || "Banda conectada"); log("Banda de pulso conectada: " + (dev.name || "sin nombre"));
 }
 function setConn(which, state, label){ $("dot" + which).className = "dot " + state; $("lbl" + which).textContent = label; refreshStart(); }
@@ -328,14 +372,25 @@ function beep(f, d){ try { if (!audio) return; const o = audio.createOscillator(
 async function keepAwake(){ try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch(e){} }
 document.addEventListener("visibilitychange", () => { if (run && document.visibilityState === "visible") keepAwake(); });
 
+const RUN_BTNS = ["btnPause","btnSkip","btnCool","btnStop","btnDown","btnUp"];
+function ensureAudio(){ try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} }
 function start(){
-  const wk = buildWorkout(cfg.wk);
-  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); } catch(e){}
-  run = { wk, idx:0, tInt:0, tTot:0, frac:0, on:true, last:performance.now(), samples:[], rpe:{}, askIdx:null, stopAfter:null, startedAt:Date.now(), ftpAtStart:cfg.ftp };
-  $("setup").classList.add("hidden"); $("results").classList.add("hidden");
-  ["btnPause","btnSkip","btnCool","btnStop"].forEach(b => $(b).disabled = false);
-  $("btnPause").textContent = "Pausar";
-  keepAwake(); beep(1040, .2); sendTarget(true);
+  run = { wk:buildWorkout(cfg.wk), idx:0, tInt:0, tTot:0, frac:0, on:true, last:performance.now(), samples:[], rpe:{}, askIdx:null, stopAfter:null,
+          startedAt:Date.now(), ftpAtStart:cfg.ftp, scale:1, scaleMin:null, scaleMax:null };
+  beginRun();
+}
+function beginRun(){
+  ensureAudio();
+  ["setup","results","resume"].forEach(id => $(id).classList.add("hidden"));
+  RUN_BTNS.forEach(b => $(b).disabled = false);
+  $("btnPause").textContent = run.on ? "Pausar" : "Continuar";
+  keepAwake(); beep(1040, .2); sendTarget(true); render();
+}
+/* Intensidad: multiplica todos los objetivos de la sesión (50-150 %), como el ajuste de intensidad de TrainerRoad. */
+function setScale(d){
+  if (!run) return;
+  run.scale = Math.min(1.5, Math.max(0.5, Math.round((run.scale + d) * 100) / 100));
+  sendTarget(true); render();
 }
 function tick(){
   const now = performance.now();
@@ -348,15 +403,17 @@ function tick(){
       if (run.frac >= 1 - 1e-9){ run.frac = 0; second(); }
     }
     if (run) sendTarget(false);
-  } else if (sim && !run){ simStep(); }
+  } else if (sim){ simStep(); }
   if (live.p != null){ live.p3.push(live.p); if (live.p3.length > 12) live.p3.shift(); } else live.p3 = [];
   render();
 }
 function second(){
   if (sim) simStep();
   const iv = run.wk.iv[run.idx];
-  run.samples.push({ts:Date.now(), i:run.idx, w:iv.w, p:live.p, hr:live.hr, cad:live.cad});
+  run.samples.push({ts:Date.now(), i:run.idx, w:targetOf(iv), p:live.p, hr:live.hr, cad:live.cad});
   run.tInt++; run.tTot++;
+  if (iv.type === "work" || iv.type === "step"){ run.scaleMin = Math.min(run.scaleMin ?? run.scale, run.scale); run.scaleMax = Math.max(run.scaleMax ?? run.scale, run.scale); }
+  if (run.tTot % 10 === 0) store.set("run", run);   // copia de seguridad para recuperar la sesión si el navegador se cierra
   const left = iv.dur - run.tInt;
   if (iv.ask && left <= 45 && run.rpe[run.idx] == null && run.askIdx !== run.idx){ run.askIdx = run.idx; beep(660, .15); }
   if (run.askIdx != null && run.askIdx < run.idx && run.tInt > 30) run.askIdx = null;
@@ -377,16 +434,19 @@ function answerRpe(v){
 }
 function togglePause(){
   if (!run) return;
+  ensureAudio();
   run.on = !run.on; run.last = performance.now();
   $("btnPause").textContent = run.on ? "Pausar" : "Continuar";
-  sendTarget(true);
+  sendTarget(true); render();
 }
 
 /* ---------- Resultados ---------- */
+// Texto del rango de intensidad usado en los intervalos de trabajo; vacío si fue siempre 100 %.
+function scaleTxt(s){ const a = Math.round(s.scaleMin * 100), b = Math.round(s.scaleMax * 100); return a === 100 && b === 100 ? "" : a === b ? a + " %" : a + "-" + b + " %"; }
 function summarize(r){
   const per = r.wk.iv.map((iv, i) => {
     const s = r.samples.filter(x => x.i === i);
-    return {i, name:iv.name, type:iv.type, w:iv.w, dur:iv.dur, n:s.length, done:s.length >= iv.dur,
+    return {i, name:iv.name, type:iv.type, w:Math.round(avg(s, "w") ?? iv.w), dur:iv.dur, n:s.length, done:s.length >= iv.dur,
             p:avg(s, "p"), hr:avg(s.slice(-60), "hr"), cad:avg(s, "cad"), rpe:r.rpe[i] ?? null};
   }).filter(x => x.n > 0);
   const P = r.samples.map(x => x.p ?? 0);
@@ -394,7 +454,8 @@ function summarize(r){
   if (P.length >= 60){ let acc = 0, n = 0, sum = 0; for (let i = 0; i < P.length; i++){ sum += P[i]; if (i >= 30) sum -= P[i-30]; if (i >= 29){ acc += Math.pow(sum/30, 4); n++; } } np = Math.pow(acc/n, .25); }
   const hrs = r.samples.map(x => x.hr).filter(x => x != null);
   const out = {id:r.wk.id, name:r.wk.name, date:new Date(r.startedAt).toISOString(), secs:r.samples.length, avgP:avg(r.samples, "p"), np,
-               avgHr:avg(r.samples, "hr"), maxHr:hrs.length ? Math.max(...hrs) : null, kj:P.reduce((a,b)=>a+b,0)/1000, ftpAtStart:r.ftpAtStart, per, rpe:r.sessionRpe ?? null};
+               avgHr:avg(r.samples, "hr"), maxHr:hrs.length ? Math.max(...hrs) : null, kj:P.reduce((a,b)=>a+b,0)/1000, ftpAtStart:r.ftpAtStart,
+               scaleMin:r.scaleMin ?? 1, scaleMax:r.scaleMax ?? 1, per, rpe:r.sessionRpe ?? null};
   if (r.wk.id === "calib"){
     const steps = per.filter(x => x.type === "step" && x.done);
     const rated = steps.filter(x => x.rpe != null);
@@ -406,23 +467,31 @@ function summarize(r){
     if (pts.length >= 3){
       const mx = avg(pts, "p"), my = avg(pts, "hr");
       const b = pts.reduce((a, x) => a + (x.p - mx) * (x.hr - my), 0) / pts.reduce((a, x) => a + (x.p - mx) ** 2, 0);
-      out.hrSlope = b; out.hrAt = w => my + b * (w - mx); out.hrRef = [my + b * (150 - mx)];
+      out.hrSlope = b;
     }
   } else if (r.wk.id === "sweetspot" && r.sessionRpe != null && r.ftpAtStart){
-    const work = per.filter(x => x.type === "work");
-    const allDone = work.length === 3 && work.every(x => x.done);
-    if (!allDone){ out.ftpNew = Math.round(r.ftpAtStart * 0.98); out.why = "No completaste los tres bloques: baja 2%."; }
-    else if (r.sessionRpe <= 6){ out.ftpNew = Math.round(r.ftpAtStart * 1.02); out.why = "Completaste los tres bloques en 6 o menos: sube 2%."; }
-    else if (r.sessionRpe >= 9){ out.ftpNew = Math.round(r.ftpAtStart * 0.98); out.why = "Lo sentiste en 9 o más: baja 2%."; }
-    else out.why = "Esfuerzo dentro de lo esperado: el FTP se mantiene.";
+    // Regla ±2 %: solo se mueve el FTP con evidencia en ambos sentidos (cumplimiento a intensidad completa + esfuerzo percibido).
+    const work = per.filter(x => x.type === "work"), rpe = r.sessionRpe;
+    const allDone = work.length === 3 && work.every(x => x.done), pctMin = Math.round(out.scaleMin * 100);
+    const up = Math.round(r.ftpAtStart * 1.02), down = Math.round(r.ftpAtStart * 0.98);
+    if (!allDone){
+      if (rpe >= 8){ out.ftpNew = down; out.why = "No completaste los tres bloques y lo sentiste en 8 o más: baja 2%."; }
+      else out.why = "No completaste los tres bloques, pero no lo sentiste tan duro (" + rpe + "/10): el FTP se mantiene. Repite la sesión antes de cambiarlo.";
+    } else if (out.scaleMin < 1){
+      if (rpe >= 8){ out.ftpNew = down; out.why = "Completaste bajando la intensidad al " + pctMin + "% y aun así lo sentiste en 8 o más: baja 2%."; }
+      else out.why = "Completaste los tres bloques, pero bajando la intensidad al " + pctMin + "%: el FTP se mantiene. Si vuelve a pasar, bájalo 2%.";
+    }
+    else if (rpe <= 6){ out.ftpNew = up; out.why = "Completaste los tres bloques al " + Math.round(out.scaleMax * 100) + "% de intensidad en 6 o menos: sube 2%."; }
+    else if (rpe >= 9){ out.ftpNew = down; out.why = "Lo sentiste en 9 o más: baja 2%."; }
+    else out.why = "Esfuerzo dentro de lo esperado (" + rpe + "/10): el FTP se mantiene.";
   }
   return out;
 }
 function finish(){
   writeTarget(50);
-  lastRun = run; run = null;
+  lastRun = run; run = null; store.del("run");
   try { wakeLock && wakeLock.release(); } catch(e){}
-  ["btnPause","btnSkip","btnCool","btnStop"].forEach(b => $(b).disabled = true);
+  RUN_BTNS.forEach(b => $(b).disabled = true);
   beep(1320, .4);
   if (lastRun.samples.length < 30){ resetToSetup(); return; }
   lastRun.histKey = lastRun.startedAt;
@@ -430,7 +499,7 @@ function finish(){
 }
 function showResults(){
   const s = summarize(lastRun); lastRun.summary = s;
-  $("resTitle").textContent = s.name + ", " + fmt(s.secs) + " min";
+  $("resTitle").textContent = s.name + ", " + Math.round(s.secs / 60) + " min";
   let h = "";
   if (s.ftpNew){
     h += '<p><span class="muted">' + (s.id === "calib" ? "FTP provisorio" : "FTP propuesto") + '</span><br><span class="big">' + s.ftpNew + ' W</span></p><p>' + s.why + '</p>' +
@@ -438,6 +507,7 @@ function showResults(){
   } else if (s.why) h += "<p>" + s.why + "</p>";
   if (s.id !== "calib" && lastRun.sessionRpe == null) h += '<p class="muted">Marca arriba qué tan dura fue la sesión completa.</p>';
   h += '<p class="muted">Potencia media ' + rnd(s.avgP) + ' W · normalizada ' + rnd(s.np) + ' W · pulso medio ' + rnd(s.avgHr) + ' · pulso máx ' + rnd(s.maxHr) + ' · ' + rnd(s.kj) + ' kJ' +
+       (scaleTxt(s) ? ' · intensidad ' + scaleTxt(s) : '') +
        (s.hrSlope ? ' · el pulso sube ' + (s.hrSlope * 10).toFixed(1) + ' ppm cada 10 W' : '') + '</p>';
   h += '<div class="scroll"><table><thead><tr><th>Intervalo</th><th>Objetivo W</th><th>Potencia W</th><th>Pulso (últ. min)</th><th>Cadencia</th><th>Esfuerzo</th><th>Tiempo</th></tr></thead><tbody>';
   for (const x of s.per) h += "<tr><td>" + x.name + "</td><td>" + x.w + "</td><td>" + rnd(x.p) + "</td><td>" + rnd(x.hr) + "</td><td>" + rnd(x.cad) + "</td><td>" + (x.rpe ?? "—") + "</td><td>" + fmt(x.n) + (x.done ? "" : " (parcial)") + "</td></tr>";
@@ -448,7 +518,9 @@ function showResults(){
 }
 function summaryText(){
   const s = lastRun.summary; let t = s.name + " | " + new Date(s.date).toLocaleString() + " | " + fmt(s.secs) + "\n";
-  t += "FTP al empezar: " + (s.ftpAtStart ?? "sin definir") + (s.ftpNew ? " | FTP propuesto: " + s.ftpNew + " W" : "") + (s.rpe != null ? " | Esfuerzo sesión: " + s.rpe : "") + "\n";
+  t += "FTP al empezar: " + (s.ftpAtStart ?? "sin definir") + (s.ftpNew ? " | FTP propuesto: " + s.ftpNew + " W" : "") + (s.rpe != null ? " | Esfuerzo sesión: " + s.rpe : "") +
+       (scaleTxt(s) ? " | Intensidad " + scaleTxt(s) : "") + "\n";
+  if (s.why) t += (s.ftpNew ? "Motivo: " : "") + s.why + "\n";
   t += "Pot. media " + rnd(s.avgP) + " W, NP " + rnd(s.np) + " W, pulso medio " + rnd(s.avgHr) + ", máx " + rnd(s.maxHr) + ", " + rnd(s.kj) + " kJ\n";
   t += "Intervalo; objetivo W; potencia W; pulso últ. min; cadencia; esfuerzo; segundos\n";
   for (const x of s.per) t += [x.name, x.w, rnd(x.p), rnd(x.hr), rnd(x.cad), x.rpe ?? "", x.n].join("; ") + "\n";
@@ -478,19 +550,35 @@ function renderHistory(){
 }
 function resetToSetup(){ lastRun = null; $("results").classList.add("hidden"); $("setup").classList.remove("hidden"); refreshStart(); }
 
+/* ---------- Recuperación de una sesión interrumpida ---------- */
+function checkSaved(){
+  const s = store.get("run", null);
+  if (!s || !s.wk || !Array.isArray(s.samples) || s.samples.length < 30){ if (s) store.del("run"); return; }
+  $("resumeTxt").textContent = "Quedó una sesión sin terminar: " + s.wk.name + " del " + new Date(s.startedAt).toLocaleString() + ", con " + Math.max(1, Math.round(s.samples.length / 60)) +
+    " min registrados. Puedes continuarla (conecta el rodillo y pulsa Continuar), ver su resultado o descartarla.";
+  $("resume").classList.remove("hidden");
+  const done = () => { store.del("run"); $("resume").classList.add("hidden"); };
+  $("btnResume").onclick = () => { run = Object.assign(s, {on:false, last:performance.now(), frac:0, askIdx:null, scale:s.scale ?? 1}); beginRun(); };
+  $("btnResumeRes").onclick = () => { done(); lastRun = s; lastRun.histKey = s.startedAt; $("setup").classList.add("hidden"); showResults(); saveHistory(); };
+  $("btnResumeDrop").onclick = done;
+}
+
 /* ---------- Pantalla ---------- */
 function render(){
   const p3 = live.p3.length ? live.p3.reduce((a,b)=>a+b,0)/live.p3.length : null;
   $("vPower").textContent = rnd(p3); $("vHr").textContent = rnd(live.hr); $("vCad").textContent = rnd(live.cad);
   if (run){
-    const iv = run.wk.iv[run.idx], nx = run.wk.iv[run.idx + 1];
-    $("vTarget").textContent = iv.w;
+    const iv = run.wk.iv[run.idx], nx = run.wk.iv[run.idx + 1], w = targetOf(iv), ftp = run.ftpAtStart;
+    $("vTarget").textContent = w; $("uTarget").textContent = "watts" + (ftp ? " · " + Math.round(w / ftp * 100) + " % FTP" : "");
     $("ivName").textContent = iv.name + (run.on ? "" : " (en pausa)");
-    $("ivNext").textContent = run.stopAfter != null && run.idx < run.wk.iv.length - 1 ? "Después: vuelta a la calma" : nx ? "Después: " + nx.name + " a " + nx.w + " W" : "Último intervalo";
+    $("ivNext").textContent = run.stopAfter != null && run.idx < run.wk.iv.length - 1 ? "Después: vuelta a la calma" : nx ? "Después: " + nx.name + " a " + targetOf(nx) + " W" : "Último intervalo";
+    const ap = avg(run.samples.filter(x => x.i === run.idx), "p");
+    $("ivAvg").textContent = ap != null ? "Media del intervalo " + Math.round(ap) + " W" : "";
+    $("scaleLbl").textContent = Math.round(run.scale * 100) + " %";
     $("ivLeft").textContent = fmt(iv.dur - run.tInt); $("totTime").textContent = "Total " + fmt(run.tTot);
   } else {
-    $("vTarget").textContent = "—";
-    if (!lastRun){ $("ivName").textContent = wkPreview ? wkPreview.name : "Elige una sesión"; $("ivNext").textContent = wkPreview ? "Duración máxima " + fmt(wkPreview.iv.reduce((a,x)=>a+x.dur,0)) + " min" : ""; $("ivLeft").textContent = "--:--"; $("totTime").textContent = "Total 00:00"; }
+    $("vTarget").textContent = "—"; $("uTarget").textContent = "watts"; $("ivAvg").textContent = ""; $("scaleLbl").textContent = "100 %";
+    if (!lastRun){ $("ivName").textContent = wkPreview ? wkPreview.name : "Elige una sesión"; $("ivNext").textContent = wkPreview ? "Duración máxima " + Math.round(wkPreview.iv.reduce((a,x)=>a+x.dur,0) / 60) + " min" : ""; $("ivLeft").textContent = "--:--"; $("totTime").textContent = "Total 00:00"; }
     else { $("ivName").textContent = "Sesión terminada"; $("ivNext").textContent = ""; $("ivLeft").textContent = "00:00"; }
   }
   const askRun = run && run.askIdx != null, askEnd = !run && lastRun && lastRun.wk.id !== "calib" && lastRun.sessionRpe == null;
@@ -506,8 +594,8 @@ function draw(){
   const g = c.getContext("2d"), W = r.width, H = r.height, cs = getComputedStyle(document.documentElement), col = n => cs.getPropertyValue(n).trim();
   g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
   const src = run || lastRun, wk = src ? src.wk : wkPreview; if (!wk) return;
-  const total = wk.iv.reduce((a, x) => a + x.dur, 0), samples = src ? src.samples : [];
-  const maxW = Math.max(...wk.iv.map(x => x.w), ...samples.map(x => x.p ?? 0), 100) * 1.15;
+  const total = wk.iv.reduce((a, x) => a + x.dur, 0), samples = src ? src.samples : [], sc = src && src === run ? run.scale : 1;
+  const maxW = Math.max(...wk.iv.map(x => x.w * sc), ...samples.map(x => x.p ?? 0), 100) * 1.15;
   const padL = 36, padB = 18, X = t => padL + t / total * (W - padL), Y = w => (H - padB) * (1 - w / maxW);
   g.font = "11px " + col("--mono"); g.fillStyle = col("--muted"); g.strokeStyle = col("--line"); g.lineWidth = 1;
   const stepW = maxW > 320 ? 100 : 50;
@@ -516,7 +604,7 @@ function draw(){
   wk.iv.forEach((iv, i) => {
     starts.push(t);
     g.globalAlpha = src && src === run && i === run.idx ? .55 : .28; g.fillStyle = col("--target");
-    g.fillRect(X(t) + .5, Y(iv.w), X(t + iv.dur) - X(t) - 1, H - padB - Y(iv.w)); t += iv.dur;
+    g.fillRect(X(t) + .5, Y(iv.w * sc), X(t + iv.dur) - X(t) - 1, H - padB - Y(iv.w * sc)); t += iv.dur;
   });
   g.globalAlpha = 1;
   const line = (key, color, scale) => { g.beginPath(); g.strokeStyle = color; g.lineWidth = 1.6; let pen = false, n = {}; samples.forEach(s => { n[s.i] = (n[s.i] || 0) + 1; const v = s[key]; if (v == null){ pen = false; return; } const x = X(starts[s.i] + n[s.i]), y = scale(v); pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true; }); g.stroke(); };
@@ -533,6 +621,7 @@ function refreshStart(){
   $("wkDesc").textContent = def.desc;
   wkPreview = needs ? null : buildWorkout(cfg.wk);
   document.querySelectorAll("#wkList label").forEach(l => l.classList.toggle("sel", l.dataset.id === cfg.wk));
+  render();
 }
 
 /* ---------- Inicio ---------- */
@@ -541,7 +630,7 @@ $("wkList").addEventListener("change", e => { cfg.wk = e.target.value; store.set
 $("rpeScale").innerHTML = Array.from({length:10}, (_, i) => '<button data-v="' + (i+1) + '">' + (i+1) + '</button>').join("");
 $("rpeScale").addEventListener("click", e => {
   const v = +e.target.dataset.v; if (!v) return;
-  if (run) answerRpe(v);
+  if (run){ answerRpe(v); render(); }
   else if (lastRun){ lastRun.sessionRpe = v; showResults(); saveHistory(); }
 });
 $("inFtp").value = cfg.ftp ?? ""; $("inStart").value = cfg.startW; $("inStep").value = cfg.stepW;
@@ -551,17 +640,23 @@ $("inStep").addEventListener("input", e => { const v = +e.target.value; if (v >=
 $("btnTrainer").onclick = connectTrainer; $("btnHr").onclick = connectHr;
 $("btnSim").onclick = () => { sim = !sim; $("btnSim").textContent = sim ? "Salir de simulación" : "Modo simulación"; if (!sim){ live.p = live.hr = live.cad = null; } refreshStart(); };
 $("btnStart").onclick = start; $("btnPause").onclick = togglePause;
-$("btnSkip").onclick = () => run && advance();
-$("btnCool").onclick = () => run && toCool();
+$("btnSkip").onclick = () => { if (run){ advance(); render(); } };
+$("btnCool").onclick = () => { if (run){ toCool(); render(); } };
 $("btnStop").onclick = () => run && finish();
+$("btnDown").onclick = () => setScale(-0.02); $("btnUp").onclick = () => setScale(0.02);
 $("btnNew").onclick = resetToSetup;
 $("btnCopy").onclick = async () => { try { await navigator.clipboard.writeText(summaryText()); $("copyMsg").textContent = "Copiado. Pégalo en el chat con Claude."; } catch(e){ $("copyMsg").textContent = "No se pudo copiar; usa la descarga CSV."; } };
 $("btnCsv").onclick = () => download("rodillo-" + fileStamp() + ".csv", csv(), "text/csv");
 $("btnTcx").onclick = () => download("rodillo-" + fileStamp() + ".tcx", tcx(), "application/vnd.garmin.tcx+xml");
-document.addEventListener("keydown", e => { if (e.code === "Space" && run && !/INPUT|BUTTON/.test(e.target.tagName)){ e.preventDefault(); togglePause(); } });
+document.addEventListener("keydown", e => {
+  if (!run || /INPUT|BUTTON|SELECT/.test(e.target.tagName)) return;
+  if (e.code === "Space"){ e.preventDefault(); togglePause(); }
+  else if (e.code === "ArrowUp"){ e.preventDefault(); setScale(0.02); }
+  else if (e.code === "ArrowDown"){ e.preventDefault(); setScale(-0.02); }
+});
 window.addEventListener("beforeunload", e => { if (run){ e.preventDefault(); e.returnValue = ""; } });
 if (!navigator.bluetooth){ $("noBt").classList.remove("hidden"); $("btnTrainer").disabled = true; $("btnHr").disabled = true; }
-renderHistory(); refreshStart(); setInterval(tick, 250); render();
+checkSaved(); renderHistory(); refreshStart(); setInterval(tick, 250); render();
 </script>
 </body>
 </html>
