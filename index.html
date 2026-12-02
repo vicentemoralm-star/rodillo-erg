@@ -129,6 +129,7 @@ body.running #histCard,body.running #logCard{display:none}
 .rpe strong{font-family:var(--display);font-style:italic;font-weight:800;font-size:1.4rem}
 .rpe .scale{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .rpe .scale button{min-width:56px;min-height:52px;font-family:var(--display);font-style:italic;font-weight:800;font-size:1.3rem}
+.rpe .scale button.sel{background:var(--accent);border-color:var(--accent);color:#0f1116}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line)}
 th:first-child,td:first-child{text-align:left}
@@ -1673,12 +1674,13 @@ function render(){
     if (!lastRun){ const tot = wkPreview ? wkPreview.iv.reduce((a,x)=>a+x.dur,0) : 0; $("ivTag").textContent = "Perfil de potencia"; $("ivName").textContent = wkPreview ? wkPreview.name : "Elige una sesión"; $("ivNext").textContent = wkPreview ? "Duración máxima " + Math.round(tot / 60) + " min" : ""; $("ivLeft").textContent = "--:--"; $("totTime").textContent = "00:00"; $("totDur").textContent = wkPreview ? fmt(tot) : "--:--"; $("progBar").style.width = "0"; }
     else { $("ivTag").textContent = "Resumen"; $("ivName").textContent = "Sesión terminada"; $("ivNext").textContent = ""; $("ivLeft").textContent = fmt(lastRun.tTot || 0); $("leftLbl").textContent = "en total"; }
   }
-  const askRun = run && run.askIdx != null, askEnd = !run && lastRun && !isCalib(lastRun.wk) && lastRun.sessionRpe == null;
+  const askRun = run && run.askIdx != null, askEnd = !run && lastRun && !isCalib(lastRun.wk);   // tras responder sigue visible para poder corregir la respuesta
   const rpeBox = $("rpeBox"), rpeWasHidden = rpeBox.classList.contains("hidden");
   rpeBox.classList.toggle("hidden", !(askRun || askEnd));
   if (rpeWasHidden && (askRun || askEnd)) setTimeout(() => { try { rpeBox.scrollIntoView({ block:"center", behavior:"smooth" }); } catch(e){} }, 60);   // en el móvil la pregunta quedaba fuera de la pantalla
   if (askRun) $("rpeTitle").textContent = "¿Qué tan duro se siente el " + run.wk.iv[run.askIdx].name.toLowerCase() + " (" + targetOf(run.wk.iv[run.askIdx]) + " W)?";
-  if (askEnd) $("rpeTitle").textContent = "¿Qué tan dura fue la sesión completa?";
+  if (askEnd) $("rpeTitle").textContent = lastRun.sessionRpe == null ? "¿Qué tan dura fue la sesión completa?" : "Esfuerzo de la sesión completa: " + lastRun.sessionRpe + " (toca otro número para cambiarlo)";
+  if (askRun || askEnd){ const sel = askEnd ? lastRun.sessionRpe : null; $("rpeScale").querySelectorAll("button").forEach(b => b.classList.toggle("sel", +b.dataset.v === sel)); }
   draw();
 }
 function draw(){
