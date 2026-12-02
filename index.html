@@ -135,7 +135,7 @@ th{font-size:.8rem;color:var(--muted);font-weight:500}
       <div class="fields">
         <label>Objetivo<select id="inAim"><option value="ftp">Subir el FTP</option><option value="base">Base aeróbica</option><option value="maintain">Mantener</option><option value="event">Preparar un evento</option></select></label>
         <label>Fecha del evento<input type="date" id="inEvent"></label>
-        <span class="fields" style="gap:6px;align-items:center;padding-bottom:8px"><span class="muted" style="font-size:.85rem">Días de entrenamiento</span><span id="inWeekdays"></span></span>
+        <span class="fields" style="gap:6px;align-items:center;padding-bottom:8px"><span class="muted" style="font-size:.85rem">Días de entrenamiento</span><span id="inWeekdays" style="display:flex;flex-wrap:wrap;gap:8px"></span></span>
         <label>Progresión<select id="inRamp"><option value="normal">normal (+4 de fitness por semana)</option><option value="suave">suave (+2)</option></select></label>
         <label>Pulso umbral, opcional (ppm)<input type="number" id="inLthr" min="100" max="220" step="1" placeholder="opcional"></label>
         <label>Horas/semana últimamente<input type="number" id="inSeed" min="0" max="30" step="0.5" placeholder="opcional"></label>
@@ -1341,8 +1341,9 @@ function weekPlan(now = Date.now()){
   const done = loadEntries(), virtual = [], rows = [];
   for (let i = 0; i < 7; i++){
     const k = addDays(monday, i), es = done.filter(e => dayKey(Date.parse(e.date)) === k);
-    const row = { day:k, past:k < today, today:k === today, planned:wd[i], entries:es.map(e => ({ name:e.name, tss:e.tss, hard:e.hard, secs:e.secs })) };
-    if (k >= today && wd[i] && !es.some(e => e.hard)){
+    const planned = wd[i] || (k === today && !!cfg.plan && cfg.plan.made === today);   // hoy cuenta si hay una propuesta pedida, aunque no sea día marcado
+    const row = { day:k, past:k < today, today:k === today, planned, entries:es.map(e => ({ name:e.name, tss:e.tss, hard:e.hard, secs:e.secs })) };
+    if (k >= today && planned && !es.some(e => e.hard)){
       const st = trainingState(dayOf(k).getTime(), virtual), d = decideSession(st, minutes, "normal"), b = buildPlan(d.zone, minutes, { cap:d.cap, short:d.short });
       const tss = b.wk.iv.reduce((a, x) => a + x.dur / 3600 * x.p * x.p * 100, 0), zone = b.wk.zone, hard = !!HARD_ZONES[zone] && b.wk.planned >= 8;
       row.proposal = { name:b.wk.name, minutes:Math.round(b.wk.iv.reduce((a, x) => a + x.dur, 0) / 60), tss, zone, hard, why:d.why[d.why.length - 1] };
@@ -1363,7 +1364,7 @@ function renderWeek(){
          (r.proposal ? r.proposal.minutes : r.entries.length ? Math.round(r.entries.reduce((a, e) => a + e.secs, 0) / 60) : "") + "</td><td>" + (doneTss || r.proposal ? Math.round(doneTss + (r.proposal ? r.proposal.tss : 0)) : "") + "</td></tr>";
   }
   $("weekTbl").innerHTML = h + "</tbody>";
-  $("weekNote").textContent = "Con " + w.minutes + " min por sesión en los días marcados: " + Math.round(total) + " TSS en la semana (previstos " + Math.round(w.target) + "), " + hard + " sesión" + (hard === 1 ? "" : "es") + " dura" + (hard === 1 ? "" : "s") +
+  $("weekNote").textContent = "Con " + w.minutes + " min por sesión en los días marcados: " + Math.round(total) + " TSS en la semana (previstos " + Math.round(w.target) + "), " + hard + (hard === 1 ? " sesión dura" : " sesiones duras") +
     ". Lo previsto para los próximos días es orientativo y se recalcula cada día con lo que hagas.";
 }
 
