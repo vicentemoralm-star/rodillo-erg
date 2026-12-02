@@ -3,89 +3,184 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f1116">
 <title>Rodillo ERG</title>
 <style>
-/* Layout: cabecera con conexiones, fila de cuatro instrumentos, perfil de la sesión, controles. */
+/* Aspecto: tema oscuro con acento lima, titulares en cursiva gruesa (Barlow Condensed si hay red; si no, la condensada del sistema),
+   barra lateral de secciones, tarjeta grande con la sesión del día y pantalla de sesión pensada para leerse desde la bici. */
 :root{
-  --bg:#f3f1ec; --surface:#ffffff; --ink:#1b2430; --muted:#66707d; --line:#d9d5cc;
-  --target:#b4541a; --power:#0f5e8c; --hr:#b3263a; --ok:#2c7a4b; --warn:#a56a00;
-  --font: "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-}
-@media (prefers-color-scheme: dark){
-  :root{
-    --bg:#131a22; --surface:#1c2530; --ink:#e9edf2; --muted:#93a0af; --line:#2e3a48;
-    --target:#f0935a; --power:#6cbcf0; --hr:#f07a8a; --ok:#6fcf97; --warn:#e5b454;
-    color-scheme: dark;
-  }
+  --bg:#0f1116; --surface:#171a20; --surface2:#1f232b; --line:#2a2f39; --line2:#363c48;
+  --ink:#f4f6f8; --muted:#9aa3b2; --dim:#6b7383;
+  --accent:#c9f33a; --accent-ink:#0f1116; --accent-dim:rgba(201,243,58,.16);
+  --target:#ffffff; --power:#c9f33a; --hr:#ff5c6c; --ok:#c9f33a; --warn:#ffb648; --danger:#ff6464;
+  --work:#c9f33a; --rest:#4b5363;
+  --font:"Barlow","Segoe UI",Roboto,system-ui,-apple-system,sans-serif;
+  --display:"Barlow Condensed","Barlow","Arial Narrow","Roboto Condensed",sans-serif-condensed,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
+  --mtn:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 400' preserveAspectRatio='xMidYMax slice'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230f1116'/%3E%3Cstop offset='.22' stop-color='%231a2032'/%3E%3Cstop offset='.42' stop-color='%233b3042'/%3E%3Cstop offset='.56' stop-color='%239a5a35'/%3E%3Cstop offset='.66' stop-color='%23e9a24e'/%3E%3Cstop offset='1' stop-color='%23f3c983'/%3E%3C/linearGradient%3E%3CradialGradient id='g' cx='.36' cy='.6' r='.3'%3E%3Cstop offset='0' stop-color='%23fff1c2' stop-opacity='.95'/%3E%3Cstop offset='.3' stop-color='%23f7b45c' stop-opacity='.45'/%3E%3Cstop offset='1' stop-color='%23f7b45c' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='1200' height='400' fill='url(%23s)'/%3E%3Crect width='1200' height='400' fill='url(%23g)'/%3E%3Ccircle cx='432' cy='236' r='22' fill='%23fff1c2'/%3E%3Cpath d='M0 300 110 226 210 262 318 186 420 248 520 176 622 236 722 194 826 250 930 180 1040 240 1140 200 1200 244V400H0z' fill='%232b3244'/%3E%3Cpath d='M318 186l-24 40h48zM520 176l-22 38h44zM930 180l-21 36h42zM722 194l-14 24h28z' fill='%23e9edf3' opacity='.6'/%3E%3Cpath d='M0 330 92 282 182 318 282 262 382 314 470 272 562 328 664 280 766 322 866 284 982 338 1082 298 1200 348V400H0z' fill='%231c2130'/%3E%3Cpath d='M0 330 92 282 182 318 282 262 382 314 470 272 562 328 664 280 766 322 866 284 982 338 1082 298 1200 348' fill='none' stroke='%23c9f33a' stroke-opacity='.4' stroke-width='2'/%3E%3Cpath d='M0 372 200 350 400 364 600 340 800 360 1000 336 1200 356V400H0z' fill='%23121620'/%3E%3C/svg%3E");
+  color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.45}
-.wrap{max-width:1080px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
-h1{font-size:1.25rem;margin:0;letter-spacing:.02em}
-h2{font-size:1rem;margin:0 0 8px;text-wrap:balance}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;padding:20px 14px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:18px;background:var(--bg)}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-family:var(--display);font-style:italic;font-weight:800;font-size:1.4rem;letter-spacing:.01em;padding:4px 6px}
+.brand svg{width:34px;height:34px;flex:none}
+.brand b{color:var(--accent)}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:600}
+.nav a svg{width:18px;height:18px;flex:none;opacity:.9}
+.nav a:hover{background:var(--surface2)}
+.nav a.on{background:var(--accent);color:var(--accent-ink)}
+.side-foot{margin-top:auto;font-size:.85rem;color:var(--muted);padding:0 6px}
+.wrap{max-width:1180px;width:100%;padding:20px 24px 48px;display:flex;flex-direction:column;gap:16px}
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+h1{font-family:var(--display);font-style:italic;font-weight:800;font-size:2.4rem;line-height:1;margin:0}
+.top .date{color:var(--muted);font-size:.95rem;margin-left:4px}
 .conn{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
-button:hover{border-color:var(--muted)}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--power);outline-offset:2px}
-button.primary{background:var(--power);border-color:var(--power);color:#fff;font-weight:600}
-@media (prefers-color-scheme: dark){button.primary{color:#0b1622}}
-button:disabled{opacity:.45;cursor:not-allowed}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line);margin-right:6px;vertical-align:1px}
+.conn button{padding:7px 12px;border-radius:999px;font-size:.9rem;font-weight:500}
+h2{font-family:var(--display);font-style:italic;font-weight:800;font-size:1.45rem;margin:0 0 10px;letter-spacing:.005em;text-wrap:balance}
+h3{font-family:var(--display);font-style:italic;font-weight:700;font-size:1.15rem;margin:18px 0 6px}
+button{font:inherit;color:var(--ink);background:var(--surface2);border:1px solid var(--line2);border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:600}
+button:hover{border-color:var(--muted);background:#262b35}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-family:var(--display);font-style:italic;font-weight:800;font-size:1.1rem;padding:10px 18px;letter-spacing:.01em}
+button.primary:hover{background:#d8ff4f;border-color:#d8ff4f}
+button:disabled{opacity:.4;cursor:not-allowed}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line2);margin-right:6px;vertical-align:1px}
 .dot.on{background:var(--ok)} .dot.lost{background:var(--warn)}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
-.banner{border-left:4px solid var(--warn);padding:10px 14px;background:var(--surface);border-radius:8px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);font-family:var(--display);font-style:italic;font-weight:700;font-size:.95rem;letter-spacing:.02em;white-space:nowrap}
+.pill .dot{background:var(--accent);margin-right:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px}
+.banner{border-left:4px solid var(--warn);padding:10px 14px;background:var(--surface);border-radius:10px}
+.banner .row{margin-top:8px}
 .hidden{display:none !important}
-.setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
-.wk{display:flex;flex-direction:column;gap:6px}
-.wk label{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
-.wk label.sel{border-color:var(--power)}
-.wk small,.muted{color:var(--muted)}
+.muted{color:var(--muted)} .small{font-size:.9rem}
+.setup{display:flex;flex-direction:column;gap:16px}
+.bar-plan{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-end;padding:14px 18px}
+.bar-plan .q{font-family:var(--display);font-style:italic;font-weight:700;font-size:1.2rem;padding-bottom:8px;margin-right:4px}
+.heroRow{display:grid;grid-template-columns:minmax(0,2fr) minmax(250px,1fr);gap:16px}
+.hero{position:relative;overflow:hidden;min-height:320px;display:flex;flex-direction:column;justify-content:flex-end;padding:22px;isolation:isolate;background:var(--mtn) center 65% / cover no-repeat,var(--surface)}
+.hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(15,17,22,.88) 0%,rgba(15,17,22,.55) 40%,rgba(15,17,22,.08) 100%),linear-gradient(0deg,rgba(15,17,22,.92) 0%,rgba(15,17,22,.25) 50%,rgba(15,17,22,0) 100%)}
+.hero .title{font-family:var(--display);font-style:italic;font-weight:800;font-size:clamp(2.1rem,5vw,3.6rem);line-height:1;margin:10px 0 4px;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+.hero .sub{font-family:var(--display);font-style:italic;font-weight:600;font-size:1.25rem;color:#e6e9ee}
+.hero .desc{color:var(--muted);max-width:62ch;margin:8px 0 0;font-size:.95rem}
+.hero .cta{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:14px}
+.hero .cta button.primary{font-size:1.3rem;padding:12px 24px}
+.hero .cta button.primary::before{content:"▶";font-size:.8em;margin-right:10px}
+.week .bars{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:72px;margin:12px 0 6px}
+.week .bars i{display:block;border-radius:4px 4px 0 0;background:var(--surface2);min-height:4px}
+.week .bars i.done{background:var(--accent)} .week .bars i.plan{background:var(--accent-dim);box-shadow:inset 0 0 0 1px var(--accent)}
+.week .days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font-size:.8rem;color:var(--muted);padding-bottom:12px;border-bottom:1px solid var(--line)}
+.week .days span.hoy{color:var(--accent);font-weight:700}
+.kv{display:flex;gap:22px;margin-top:12px;flex-wrap:wrap}
+.kv .k{display:block;font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.kv b{font-family:var(--display);font-style:italic;font-weight:800;font-size:2rem;line-height:1.1}
+.kv b.ac{color:var(--accent)}
+.why{margin:6px 0 10px;padding-left:20px} .why li{margin:3px 0}
+.wk{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.wk label{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line2);border-radius:12px;cursor:pointer;background:var(--surface2)}
+.wk label:hover{border-color:var(--muted)}
+.wk label.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.wk strong{font-family:var(--display);font-style:italic;font-weight:700;font-size:1.1rem}
+.wk small{color:var(--muted);display:block;margin-top:2px}
 .fields{display:flex;flex-wrap:wrap;gap:12px}
 .fields label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)}
-input[type=number]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;width:110px}
-input[type=date],input[type=text],input[type=password],select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+.fields label.inline{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:1rem}
+input[type=number],input[type=date],input[type=text],input[type=password],select{font:inherit;color:var(--ink);background:var(--surface2);border:1px solid var(--line2);border-radius:10px;padding:9px 10px}
+input[type=number]{width:110px}
 input[type=file]{font:inherit;color:var(--muted);max-width:260px}
-.fields label.inline{flex-direction:row;align-items:center;gap:4px;color:var(--ink);font-size:1rem}
+input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:16px;height:16px;margin:0 2px}
+.more{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 .full{grid-column:1/-1}
-ul.why{margin:6px 0 10px;padding-left:20px} ul.why li{margin:2px 0}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-@media (max-width:700px){.tiles{grid-template-columns:repeat(2,1fr)}}
-.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;border-top:4px solid var(--line)}
-.tile .k{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
-.tile .v{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:clamp(2rem,6vw,3.4rem);font-weight:600;line-height:1.1}
-.tile .u{font-size:.85rem;color:var(--muted)}
-.tile.t{border-top-color:var(--target)} .tile.t .v{color:var(--target)}
-.tile.p{border-top-color:var(--power)} .tile.p .v{color:var(--power)}
-.tile.h{border-top-color:var(--hr)} .tile.h .v{color:var(--hr)}
-.now{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between}
-.now .name{font-size:1.3rem;font-weight:600}
-.now .left{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:1.8rem}
-canvas{width:100%;height:220px;display:block}
+.live{padding:0;overflow:hidden}
+.live-head{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:flex-end;justify-content:space-between;padding:18px 18px 14px;min-height:96px;position:relative;background:var(--mtn) center 62% / cover no-repeat}
+.live-head::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,17,22,.9) 0%,rgba(15,17,22,.55) 55%,rgba(15,17,22,.2) 100%),linear-gradient(0deg,rgba(15,17,22,.7) 0%,rgba(15,17,22,0) 60%)}
+.live-head>*{position:relative}
+.live-head .name{font-family:var(--display);font-style:italic;font-weight:800;font-size:1.7rem;line-height:1.1;display:block;margin-top:6px}
+.live-head .left{font-family:var(--display);font-style:italic;font-weight:800;font-variant-numeric:tabular-nums;font-size:clamp(2.4rem,6vw,3.8rem);line-height:1;display:block}
+.left-box{text-align:right}
+body.running .live-head{min-height:150px}
+.metrics{display:grid;grid-template-columns:1.7fr 1fr 1fr;gap:12px;padding:14px 18px 0}
+.metric{padding:12px 16px;border-radius:14px;background:var(--surface2);border:1px solid var(--line)}
+.metric .k{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+.metric .v{font-family:var(--display);font-style:italic;font-weight:800;font-variant-numeric:tabular-nums;font-size:clamp(2.6rem,6vw,4.4rem);line-height:1.05}
+.metric.main .v{color:var(--accent);font-size:clamp(3.4rem,8vw,6.2rem)}
+.metric .v.hr{color:var(--hr)}
+.metric .u{color:var(--muted);font-size:.95rem}
+.metric .u b{color:var(--ink);font-family:var(--display);font-style:italic;font-size:1.35rem}
+.chartwrap{padding:10px 18px 0}
+canvas{width:100%;height:240px;display:block}
+.live-foot{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:12px 18px 18px}
+.prog{flex:1 1 260px;display:flex;align-items:center;gap:12px}
+.prog .t{font-family:var(--display);font-style:italic;font-weight:800;font-size:1.6rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.prog .t span{color:var(--muted);font-weight:600}
+.bar{flex:1;height:10px;border-radius:999px;background:var(--surface2);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:999px;transition:width .5s linear}
 .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.controls .scale-ctl{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
-.controls .scale-ctl span{font-family:var(--mono);font-variant-numeric:tabular-nums;min-width:4.5ch;text-align:center}
-.banner .row{margin-top:8px}
-.rpe{border:2px solid var(--target)}
-.rpe .scale{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.rpe .scale button{min-width:44px;font-family:var(--mono);font-weight:600}
+#btnPause{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-family:var(--display);font-style:italic;font-weight:800;font-size:1.15rem;padding:12px 22px;min-width:160px}
+#btnPause:hover{background:#d8ff4f}
+.controls .scale-ctl{display:inline-flex;align-items:center;gap:6px}
+.controls .scale-ctl span{font-family:var(--display);font-style:italic;font-weight:700;font-variant-numeric:tabular-nums;min-width:4.5ch;text-align:center;font-size:1.1rem}
+body:not(.running) .metrics,body:not(.running) .live-foot{display:none}
+body.running #histCard,body.running #logCard{display:none}
+.rpe{border:2px solid var(--accent)}
+.rpe strong{font-family:var(--display);font-style:italic;font-weight:800;font-size:1.4rem}
+.rpe .scale{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.rpe .scale button{min-width:56px;min-height:52px;font-family:var(--display);font-style:italic;font-weight:800;font-size:1.3rem}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
+th,td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line)}
 th:first-child,td:first-child{text-align:left}
-th{font-size:.8rem;color:var(--muted);font-weight:500}
-.scroll{overflow-x:auto}
-.big{font-family:var(--mono);font-size:2rem;font-weight:600;color:var(--power)}
+th{font-size:.76rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.big{font-family:var(--display);font-style:italic;font-weight:800;font-size:2.6rem;color:var(--accent);line-height:1.1}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#btnFit{border-color:var(--accent);color:var(--accent)}
+code{font-family:var(--mono);font-size:.9em;background:var(--surface2);padding:1px 5px;border-radius:5px}
+abbr{text-decoration:underline dotted var(--dim)}
+details summary{cursor:pointer}
 #log{font-family:var(--mono);font-size:.78rem;color:var(--muted);white-space:pre-wrap;max-height:120px;overflow:auto;margin:0}
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  .side{position:static;height:auto;flex-direction:row;align-items:center;gap:10px;padding:10px 14px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
+  .brand{font-size:1.2rem;padding:0} .brand svg{width:28px;height:28px}
+  .nav{flex-direction:row;gap:2px;margin-left:auto} .nav a{padding:7px 10px;white-space:nowrap;font-size:.9rem} .nav a svg{display:none}
+  .side-foot{display:none}
+  .wrap{padding:14px 14px 32px;gap:14px}
+  h1{font-size:2rem}
+  .heroRow{grid-template-columns:1fr}
+  .hero{min-height:260px;padding:18px}
+  .metrics{grid-template-columns:1fr 1fr;padding:12px 14px 0} .metric.main{grid-column:1/-1}
+  .chartwrap{padding:8px 10px 0} canvas{height:200px}
+  .live-head{padding:14px} .live-foot{padding:10px 14px 14px}
+  .live-foot{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);z-index:2}
+  #btnPause{width:100%;font-size:1.3rem;padding:14px}
+  .controls{width:100%} .controls button:not(#btnPause){flex:1 1 30%}
+  .controls .scale-ctl{margin-left:auto}
+  body.running .conn button{font-size:.8rem;padding:5px 9px}
+  body.running .nav,body.running .side-foot,body.running .top .date{display:none}
+}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1>Rodillo ERG</h1>
+<div class="app">
+  <aside class="side">
+    <a class="brand" href="#hoy"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M3 39 18 13l8 13 5-7 14 20H3z" fill="#f4f6f8"/><path d="M18 13l-5 9h10z" fill="#c9f33a"/></svg><span>Rodillo<b>ERG</b></span></a>
+    <nav class="nav" id="nav">
+      <a href="#hoy" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Hoy</a>
+      <a href="#semana"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Semana</a>
+      <a href="#entrenos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-7M11 20V5M17 20v-10M2 20h20"/></svg>Entrenamientos</a>
+      <a href="#progreso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>Progreso</a>
+      <a href="#ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h12M20 17h0"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></svg>Ajustes</a>
+    </nav>
+    <div class="side-foot" id="sideFoot">Un solo archivo, sin servidor.</div>
+  </aside>
+  <main class="wrap">
+  <header class="top">
+    <div><h1 id="pageTitle">Hoy</h1><div class="date" id="todayTxt"></div></div>
     <div class="conn">
+      <span class="pill hidden" id="ergPill"><span class="dot"></span><span id="ergTxt">ERG activo</span></span>
       <button id="btnTrainer"><span class="dot" id="dotTrainer"></span><span id="lblTrainer">Conectar rodillo</span></button>
       <button id="btnHr"><span class="dot" id="dotHr"></span><span id="lblHr">Conectar banda de pulso</span></button>
       <button id="btnSim" title="Datos simulados para probar la app sin equipos">Modo simulación</button>
@@ -100,104 +195,56 @@ th{font-size:.8rem;color:var(--muted);font-weight:500}
   </div>
 
   <section id="setup" class="setup">
-    <div class="card full">
-      <h2>Plan de hoy</h2>
-      <div class="fields" style="align-items:flex-end">
-        <label>Minutos disponibles<input type="number" id="inMin" min="10" max="300" step="1"></label>
-        <span class="fields" style="gap:10px;align-items:center;padding-bottom:9px"><span class="muted" style="font-size:.85rem">¿Cómo estás?</span><label class="inline"><input type="radio" name="feel" id="feel-normal" value="normal" checked>normal</label><label class="inline"><input type="radio" name="feel" id="feel-cansado" value="cansado">cansado</label></span>
-        <button class="primary" id="btnPlan">Proponer sesión</button>
+    <div class="card bar-plan" id="hoy">
+      <span class="q">¿Cuánto tiempo tienes hoy?</span>
+      <label class="fields" style="flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)">Minutos disponibles<input type="number" id="inMin" min="10" max="300" step="1"></label>
+      <span class="fields" style="gap:10px;align-items:center;padding-bottom:9px"><span class="muted" style="font-size:.85rem">¿Cómo estás?</span><label class="inline"><input type="radio" name="feel" id="feel-normal" value="normal" checked>normal</label><label class="inline"><input type="radio" name="feel" id="feel-cansado" value="cansado">cansado</label></span>
+      <button class="primary" id="btnPlan">Proponer sesión</button>
+    </div>
+    <div class="heroRow">
+      <div class="card hero">
+        <div><span class="pill" id="heroTag">Sesión elegida</span></div>
+        <div class="title" id="heroName">—</div>
+        <div class="sub" id="heroSub"></div>
+        <p class="desc" id="wkDesc"></p>
+        <div class="cta"><button class="primary" id="btnStart">Iniciar sesión</button><span class="muted" id="startHint"></span></div>
       </div>
-      <div id="planOut" class="hidden" style="margin-top:12px">
-        <p style="margin:0"><strong id="planName"></strong> <span class="muted" id="planDur"></span></p>
-        <ul id="planWhy" class="why"></ul>
-        <div class="row"><button class="primary" id="btnUsePlan">Usar esta sesión</button><span class="muted" id="planMsg"></span></div>
+      <div class="card week" id="weekMini">
+        <h2>Tu semana</h2>
+        <div class="muted" id="wmCount">—</div>
+        <div class="bars" id="wmBars"></div>
+        <div class="days" id="wmDays"></div>
+        <div class="kv"><div><span class="k">FTP</span><b id="wmFtp">—</b></div><div><span class="k">Objetivo de hoy</span><b class="ac" id="wmTarget">—</b></div></div>
       </div>
     </div>
-    <div class="card">
-      <h2>Sesión</h2>
-      <div class="wk" id="wkList"></div>
-    </div>
-    <div class="card">
-      <h2>Ajustes</h2>
-      <div class="fields">
-        <label>FTP actual (W)<input type="number" id="inFtp" min="50" max="500" step="1" placeholder="sin definir"></label>
-        <label>Calibración: primer escalón (W)<input type="number" id="inStart" min="50" max="300" step="5"></label>
-        <label>Calibración: subida por escalón (W)<input type="number" id="inStep" min="5" max="40" step="5"></label>
-      </div>
-      <p class="muted" id="wkDesc" style="margin:12px 0 0"></p>
-      <div class="row" style="margin-top:12px">
-        <button class="primary" id="btnStart">Empezar</button>
-        <span class="muted" id="startHint"></span>
-      </div>
-    </div>
-    <div class="card full">
-      <h2>Carga de entrenamiento y objetivo</h2>
-      <div class="fields">
-        <label>Objetivo<select id="inAim"><option value="ftp">Subir el FTP</option><option value="base">Base aeróbica</option><option value="maintain">Mantener</option><option value="event">Preparar un evento</option></select></label>
-        <label>Fecha del evento<input type="date" id="inEvent"></label>
-        <span class="fields" style="gap:6px;align-items:center;padding-bottom:8px"><span class="muted" style="font-size:.85rem">Días de entrenamiento</span><span id="inWeekdays" style="display:flex;flex-wrap:wrap;gap:8px"></span></span>
-        <label>Progresión<select id="inRamp"><option value="normal">normal (+4 de fitness por semana)</option><option value="suave">suave (+2)</option></select></label>
-        <label>Pulso umbral, opcional (ppm)<input type="number" id="inLthr" min="100" max="220" step="1" placeholder="opcional"></label>
-        <label>Horas/semana últimamente<input type="number" id="inSeed" min="0" max="30" step="0.5" placeholder="opcional"></label>
-      </div>
-      <p id="loadStat" style="margin:12px 0 6px"></p>
-      <h2 style="margin-top:12px">Esta semana</h2>
-      <p class="muted" style="margin:0 0 6px" id="weekNote"></p>
-      <div class="scroll"><table id="weekTbl"></table></div>
-      <h2 style="margin-top:16px">Semanas anteriores</h2>
-      <div class="scroll"><table id="weeksTbl"></table></div>
-      <details style="margin-top:8px"><summary class="muted">Próximas semanas</summary><div class="scroll"><table id="nextTbl"></table></div></details>
-      <h2 style="margin-top:16px">Potencia a pulso fijo</h2>
-      <p class="muted" style="margin:0 0 6px" id="efNote"></p>
-      <div class="scroll" id="efTbl"></div>
-      <h2 style="margin-top:16px">Entrenamientos fuera de la app</h2>
-      <p class="muted" style="margin:0 0 8px">Importa los archivos de Garmin Connect o Strava (FIT, TCX, ZIP o GZ: "exportar original") o apunta a mano una salida. Cuentan para la carga, no para el FTP.</p>
-      <div class="fields" style="align-items:flex-end">
-        <label>Importar archivos<input type="file" id="inImport" multiple accept=".fit,.tcx,.zip,.gz"></label>
-        <label>Fecha<input type="date" id="inExtDate"></label>
-        <label>Minutos<input type="number" id="inExtMin" min="5" max="600" step="5"></label>
-        <label>Esfuerzo 1-10<input type="number" id="inExtRpe" min="1" max="10" step="1"></label>
-        <button id="btnExtAdd">Añadir a mano</button>
-      </div>
-      <p class="muted" id="importMsg" style="margin:8px 0"></p>
-      <div class="scroll" id="extList"></div>
-    </div>
-    <div class="card full">
-      <h2>Copia de seguridad y sincronización</h2>
-      <div class="fields" style="align-items:flex-end">
-        <button id="btnBackup">Descargar copia (JSON)</button>
-        <label>Restaurar o fusionar una copia<input type="file" id="inRestore" accept=".json,application/json"></label>
-        <span class="muted" id="backupMsg"></span>
-      </div>
-      <p class="muted" style="margin:12px 0 6px">Para sincronizar entre dispositivos la app usa un repositorio privado de GitHub como almacén: crea uno (por ejemplo <code>rodillo-datos</code>), genera un token "fine-grained" limitado a ese repositorio con permiso de contenidos (lectura y escritura) y pégalo aquí en cada dispositivo. El token queda guardado solo en este navegador; la sesión en curso no se sincroniza, el resto sí (historial, importaciones, niveles, objetivo, FTP y propuesta).</p>
-      <div class="fields" style="align-items:flex-end">
-        <label>Repositorio (usuario/nombre)<input type="text" id="inSyncRepo" placeholder="usuario/rodillo-datos" style="width:230px" autocomplete="off"></label>
-        <label>Token<input type="password" id="inSyncToken" placeholder="github_pat_…" style="width:230px" autocomplete="off"></label>
-        <button id="btnSync">Sincronizar ahora</button>
-        <span class="muted" id="syncMsg"></span>
-      </div>
+    <div id="planOut" class="card hidden">
+      <h2>Por qué esta sesión</h2>
+      <p style="margin:0"><strong id="planName"></strong> <span class="muted" id="planDur"></span></p>
+      <ul id="planWhy" class="why"></ul>
+      <div class="row"><button id="btnUsePlan">Usar esta sesión</button><span class="muted" id="planMsg"></span></div>
     </div>
   </section>
 
-  <section class="tiles" aria-live="off">
-    <div class="tile t"><div class="k">Objetivo</div><div class="v" id="vTarget">—</div><div class="u" id="uTarget">watts</div></div>
-    <div class="tile p"><div class="k">Potencia (3 s)</div><div class="v" id="vPower">—</div><div class="u">watts</div></div>
-    <div class="tile h"><div class="k">Pulso</div><div class="v" id="vHr">—</div><div class="u">ppm</div></div>
-    <div class="tile"><div class="k">Cadencia</div><div class="v" id="vCad">—</div><div class="u">rpm</div></div>
-  </section>
-
-  <section class="card">
-    <div class="now">
-      <div><div class="name" id="ivName">Elige una sesión y conecta el rodillo</div><div class="muted" id="ivNext"></div><div class="muted" id="ivAvg"></div></div>
-      <div style="text-align:right"><div class="left" id="ivLeft">--:--</div><div class="muted" id="totTime">Total 00:00</div></div>
+  <section id="live" class="card live">
+    <div class="live-head">
+      <div><span class="pill" id="ivTag">Perfil de potencia</span><span class="name" id="ivName">Elige una sesión y conecta el rodillo</span><div class="muted small" id="ivNext"></div><div class="muted small" id="ivAvg"></div></div>
+      <div class="left-box"><span class="left" id="ivLeft">--:--</span><span class="muted small" id="leftLbl"></span></div>
     </div>
-    <canvas id="chart" aria-label="Perfil de la sesión"></canvas>
-    <div class="controls" id="controls">
-      <button id="btnPause" disabled>Pausar</button>
-      <button id="btnSkip" disabled>Saltar intervalo</button>
-      <button id="btnCool" disabled>Terminar y enfriar</button>
-      <button id="btnStop" disabled>Terminar ahora</button>
-      <span class="scale-ctl" title="Intensidad de la sesión (también con las flechas ↑ ↓)"><button id="btnDown" disabled aria-label="Bajar intensidad 2 %">−2 %</button><span id="scaleLbl" class="muted">100 %</span><button id="btnUp" disabled aria-label="Subir intensidad 2 %">+2 %</button></span>
+    <div class="metrics" aria-live="off">
+      <div class="metric main"><div class="k">Potencia actual</div><div class="v" id="vPower">—</div><div class="u">W · objetivo <b id="vTarget">—</b> W <span id="uTarget"></span></div></div>
+      <div class="metric"><div class="k">Cadencia</div><div class="v" id="vCad">—</div><div class="u">rpm</div></div>
+      <div class="metric"><div class="k">Pulso</div><div class="v hr" id="vHr">—</div><div class="u">ppm</div></div>
+    </div>
+    <div class="chartwrap"><canvas id="chart" aria-label="Perfil de la sesión"></canvas></div>
+    <div class="live-foot">
+      <div class="prog"><span class="t"><b id="totTime">00:00</b> / <span id="totDur">--:--</span></span><div class="bar"><i id="progBar"></i></div></div>
+      <div class="controls" id="controls">
+        <button id="btnPause" disabled>Pausar</button>
+        <button id="btnSkip" disabled>Saltar intervalo</button>
+        <button id="btnCool" disabled>Terminar y enfriar</button>
+        <button id="btnStop" disabled>Terminar ahora</button>
+        <span class="scale-ctl" title="Intensidad de la sesión (también con las flechas ↑ ↓)"><button id="btnDown" disabled aria-label="Bajar intensidad 2 %">−2 %</button><span id="scaleLbl" class="muted">100 %</span><button id="btnUp" disabled aria-label="Subir intensidad 2 %">+2 %</button></span>
+      </div>
     </div>
   </section>
 
@@ -220,12 +267,79 @@ th{font-size:.8rem;color:var(--muted);font-weight:500}
     </div>
   </section>
 
-  <section class="card">
+  <section id="more" class="more">
+    <div class="card full" id="entrenos">
+      <h2>Sesiones</h2>
+      <div class="wk" id="wkList"></div>
+    </div>
+    <div class="card full" id="semana">
+      <h2>Esta semana</h2>
+      <p class="muted" style="margin:0 0 6px" id="weekNote"></p>
+      <div class="scroll"><table id="weekTbl"></table></div>
+      <h3>Semanas anteriores</h3>
+      <div class="scroll"><table id="weeksTbl"></table></div>
+      <details style="margin-top:8px"><summary class="muted">Próximas semanas</summary><div class="scroll"><table id="nextTbl"></table></div></details>
+    </div>
+    <div class="card full" id="progreso">
+      <h2>Carga de entrenamiento y objetivo</h2>
+      <div class="fields">
+        <label>Objetivo<select id="inAim"><option value="ftp">Subir el FTP</option><option value="base">Base aeróbica</option><option value="maintain">Mantener</option><option value="event">Preparar un evento</option></select></label>
+        <label>Fecha del evento<input type="date" id="inEvent"></label>
+        <span class="fields" style="gap:6px;align-items:center;padding-bottom:8px"><span class="muted" style="font-size:.85rem">Días de entrenamiento</span><span id="inWeekdays" style="display:flex;flex-wrap:wrap;gap:8px"></span></span>
+        <label>Progresión<select id="inRamp"><option value="normal">normal (+4 de fitness por semana)</option><option value="suave">suave (+2)</option></select></label>
+        <label>Pulso umbral, opcional (ppm)<input type="number" id="inLthr" min="100" max="220" step="1" placeholder="opcional"></label>
+        <label>Horas/semana últimamente<input type="number" id="inSeed" min="0" max="30" step="0.5" placeholder="opcional"></label>
+      </div>
+      <p id="loadStat" style="margin:12px 0 6px"></p>
+      <h3>Potencia a pulso fijo</h3>
+      <p class="muted" style="margin:0 0 6px" id="efNote"></p>
+      <div class="scroll" id="efTbl"></div>
+    </div>
+    <div class="card full">
+      <h2>Entrenamientos fuera de la app</h2>
+      <p class="muted" style="margin:0 0 8px">Importa los archivos de Garmin Connect o Strava (FIT, TCX, ZIP o GZ: "exportar original") o apunta a mano una salida. Cuentan para la carga, no para el FTP.</p>
+      <div class="fields" style="align-items:flex-end">
+        <label>Importar archivos<input type="file" id="inImport" multiple accept=".fit,.tcx,.zip,.gz"></label>
+        <label>Fecha<input type="date" id="inExtDate"></label>
+        <label>Minutos<input type="number" id="inExtMin" min="5" max="600" step="5"></label>
+        <label>Esfuerzo 1-10<input type="number" id="inExtRpe" min="1" max="10" step="1"></label>
+        <button id="btnExtAdd">Añadir a mano</button>
+      </div>
+      <p class="muted" id="importMsg" style="margin:8px 0"></p>
+      <div class="scroll" id="extList"></div>
+    </div>
+    <div class="card" id="ajustes">
+      <h2>Ajustes</h2>
+      <div class="fields">
+        <label>FTP actual (W)<input type="number" id="inFtp" min="50" max="500" step="1" placeholder="sin definir"></label>
+        <label>Calibración: primer escalón (W)<input type="number" id="inStart" min="50" max="300" step="5"></label>
+        <label>Calibración: subida por escalón (W)<input type="number" id="inStep" min="5" max="40" step="5"></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Copia de seguridad y sincronización</h2>
+      <div class="fields" style="align-items:flex-end">
+        <button id="btnBackup">Descargar copia (JSON)</button>
+        <label>Restaurar o fusionar una copia<input type="file" id="inRestore" accept=".json,application/json"></label>
+        <span class="muted" id="backupMsg"></span>
+      </div>
+      <p class="muted" style="margin:12px 0 6px">Para sincronizar entre dispositivos la app usa un repositorio privado de GitHub como almacén: crea uno (por ejemplo <code>rodillo-datos</code>), genera un token "fine-grained" limitado a ese repositorio con permiso de contenidos (lectura y escritura) y pégalo aquí en cada dispositivo. El token queda guardado solo en este navegador; la sesión en curso no se sincroniza, el resto sí (historial, importaciones, niveles, objetivo, FTP y propuesta).</p>
+      <div class="fields" style="align-items:flex-end">
+        <label>Repositorio (usuario/nombre)<input type="text" id="inSyncRepo" placeholder="usuario/rodillo-datos" style="width:230px" autocomplete="off"></label>
+        <label>Token<input type="password" id="inSyncToken" placeholder="github_pat_…" style="width:230px" autocomplete="off"></label>
+        <button id="btnSync">Sincronizar ahora</button>
+        <span class="muted" id="syncMsg"></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="histCard">
     <h2>Sesiones anteriores</h2>
     <div class="scroll" id="history"><span class="muted">Aún no hay sesiones guardadas en este navegador.</span></div>
   </section>
 
-  <details class="card"><summary class="muted">Registro de conexión</summary><pre id="log"></pre></details>
+  <details class="card" id="logCard"><summary class="muted">Registro de conexión</summary><pre id="log"></pre></details>
+  </main>
 </div>
 
 <script>
@@ -498,7 +612,8 @@ function start(){
 function beginRun(){
   ensureAudio();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // que las teclas (Espacio, flechas) lleguen a la sesión y no al botón pulsado
-  ["setup","results","resume"].forEach(id => $(id).classList.add("hidden"));
+  ["setup","more","results","resume"].forEach(id => $(id).classList.add("hidden"));
+  document.body.classList.add("running"); $("pageTitle").textContent = run.wk.name;
   RUN_BTNS.forEach(b => $(b).disabled = false); $("btnSim").disabled = true;   // cambiar a datos simulados a mitad de una sesión real la estropearía
   $("btnPause").textContent = run.on ? "Pausar" : "Continuar";
   keepAwake(); beep(1040, .2); sendTarget(true); render();
@@ -663,6 +778,7 @@ function summarize(r){
 function finish(){
   writeTarget(50);
   lastRun = run; run = null; store.del("run"); $("btnSim").disabled = false;
+  document.body.classList.remove("running"); $("pageTitle").textContent = "Resultado";
   try { wakeLock && wakeLock.release(); } catch(e){}
   RUN_BTNS.forEach(b => $(b).disabled = true);
   beep(1320, .4);
@@ -822,7 +938,7 @@ function renderHistory(){
     h.map(x => "<tr><td>" + new Date(x.date).toLocaleDateString() + "</td><td>" + esc(x.name) + "</td><td>" + fmt(x.secs) + "</td><td>" + esc(x.avgP) + "</td><td>" + esc(x.np) + "</td><td>" + esc(x.avgHr) + "</td><td>" + esc(x.rpe ?? "—") + "</td><td>" + (x.tss != null ? Math.round(x.tss) + (x.est ? "*" : "") : "—") + "</td><td>" + esc(x.ftp ?? "—") + (x.ftpNew && x.ftpNew !== x.ftp ? " → " + esc(x.ftpNew) : "") + "</td></tr>").join("") + "</tbody></table>" +
     (h.some(x => x.est) ? '<p class="muted" style="margin:6px 0 0">* TSS estimada (sesión sin FTP).</p>' : "");
 }
-function resetToSetup(){ lastRun = null; $("results").classList.add("hidden"); $("setup").classList.remove("hidden"); renderWkList(); refreshStart(); }
+function resetToSetup(){ lastRun = null; $("results").classList.add("hidden"); ["setup","more"].forEach(id => $(id).classList.remove("hidden")); $("pageTitle").textContent = "Hoy"; renderWkList(); refreshStart(); window.scrollTo({ top:0 }); }
 
 /* ---------- Recuperación de una sesión interrumpida ---------- */
 function checkSaved(){
@@ -833,7 +949,7 @@ function checkSaved(){
   $("resume").classList.remove("hidden");
   const done = () => { store.del("run"); $("resume").classList.add("hidden"); refreshStart(); };
   $("btnResume").onclick = () => { run = Object.assign(s, {on:false, last:performance.now(), frac:0, askIdx:null, scale:s.scale ?? 1}); beginRun(); };
-  $("btnResumeRes").onclick = () => { done(); lastRun = s; lastRun.histKey = s.startedAt; $("setup").classList.add("hidden"); showResults(); saveHistory(); };
+  $("btnResumeRes").onclick = () => { done(); lastRun = s; lastRun.histKey = s.startedAt; ["setup","more"].forEach(id => $(id).classList.add("hidden")); $("pageTitle").textContent = "Resultado"; showResults(); saveHistory(); };
   $("btnResumeDrop").onclick = done;
 }
 
@@ -1389,6 +1505,11 @@ function renderWeek(){
          (r.proposal ? r.proposal.minutes : r.entries.length ? Math.round(r.entries.reduce((a, e) => a + e.secs, 0) / 60) : "") + "</td><td>" + (doneTss || r.proposal ? Math.round(doneTss + (r.proposal ? r.proposal.tss : 0)) : "") + "</td></tr>";
   }
   $("weekTbl").innerHTML = h + "</tbody>";
+  const vals = w.rows.map(r => r.entries.reduce((a, e) => a + e.tss, 0) + (r.proposal ? r.proposal.tss : 0)), top = Math.max(1, ...vals);
+  $("wmBars").innerHTML = w.rows.map((r, i) => '<i class="' + (r.entries.length ? "done" : r.proposal ? "plan" : "") + '" style="height:' + Math.max(6, Math.round(vals[i] / top * 100)) + '%" title="' + Math.round(vals[i]) + ' TSS"></i>').join("");
+  $("wmDays").innerHTML = w.rows.map((r, i) => '<span' + (r.today ? ' class="hoy"' : "") + '>' + WD_NAMES[i] + '</span>').join("");
+  const doneN = w.rows.filter(r => r.entries.length).length, planN = w.rows.filter(r => r.entries.length || r.proposal).length;
+  $("wmCount").textContent = doneN + " de " + planN + (planN === 1 ? " sesión" : " sesiones") + " · carga prevista " + Math.round(vals.reduce((a, b) => a + b, 0)) + " de " + Math.round(w.target);
   $("weekNote").textContent = "Con " + w.minutes + " min por sesión en los días marcados: " + Math.round(total) + " TSS en la semana (previstos " + Math.round(w.target) + "), " + hard + (hard === 1 ? " sesión dura" : " sesiones duras") +
     ". Lo previsto para los próximos días es orientativo y se recalcula cada día con lo que hagas." + (cfg.ftp ? "" : " Sin FTP, la semana empieza por la calibración.");
 }
@@ -1537,20 +1658,25 @@ function render(){
   $("vPower").textContent = rnd(p3); $("vHr").textContent = rnd(live.hr); $("vCad").textContent = rnd(live.cad);
   if (run){
     const iv = run.wk.iv[run.idx], nx = run.wk.iv[run.idx + 1], w = targetOf(iv), ftp = run.ftpAtStart;
-    $("vTarget").textContent = w; $("uTarget").textContent = "watts" + (ftp ? " · " + Math.round(w / ftp * 100) + " % FTP" : "");
+    $("vTarget").textContent = w; $("uTarget").textContent = ftp ? "· " + Math.round(w / ftp * 100) + " % FTP" : "";
+    $("ivTag").textContent = "Intervalo " + (run.idx + 1) + " de " + run.wk.iv.length;
     $("ivName").textContent = iv.name + (run.on ? "" : " (en pausa)");
     $("ivNext").textContent = run.stopAfter != null && run.idx < run.wk.iv.length - 1 ? "Después: vuelta a la calma" : nx ? "Después: " + nx.name + " a " + targetOf(nx) + " W" : "Último intervalo";
     const ap = avg(run.samples.filter(x => x.i === run.idx), "p");
     $("ivAvg").textContent = ap != null ? "Media del intervalo " + Math.round(ap) + " W" : "";
     $("scaleLbl").textContent = Math.round(run.scale * 100) + " %";
-    $("ivLeft").textContent = fmt(iv.dur - run.tInt); $("totTime").textContent = "Total " + fmt(run.tTot);
+    const total = run.wk.iv.reduce((a, x) => a + x.dur, 0);
+    $("ivLeft").textContent = fmt(iv.dur - run.tInt); $("leftLbl").textContent = run.on ? "restantes" : "en pausa";
+    $("totTime").textContent = fmt(run.tTot); $("totDur").textContent = fmt(total); $("progBar").style.width = Math.min(100, run.tTot / total * 100) + "%";
   } else {
-    $("vTarget").textContent = "—"; $("uTarget").textContent = "watts"; $("ivAvg").textContent = ""; $("scaleLbl").textContent = "100 %";
-    if (!lastRun){ $("ivName").textContent = wkPreview ? wkPreview.name : "Elige una sesión"; $("ivNext").textContent = wkPreview ? "Duración máxima " + Math.round(wkPreview.iv.reduce((a,x)=>a+x.dur,0) / 60) + " min" : ""; $("ivLeft").textContent = "--:--"; $("totTime").textContent = "Total 00:00"; }
-    else { $("ivName").textContent = "Sesión terminada"; $("ivNext").textContent = ""; $("ivLeft").textContent = "00:00"; }
+    $("vTarget").textContent = "—"; $("uTarget").textContent = ""; $("ivAvg").textContent = ""; $("scaleLbl").textContent = "100 %"; $("leftLbl").textContent = "";
+    if (!lastRun){ const tot = wkPreview ? wkPreview.iv.reduce((a,x)=>a+x.dur,0) : 0; $("ivTag").textContent = "Perfil de potencia"; $("ivName").textContent = wkPreview ? wkPreview.name : "Elige una sesión"; $("ivNext").textContent = wkPreview ? "Duración máxima " + Math.round(tot / 60) + " min" : ""; $("ivLeft").textContent = "--:--"; $("totTime").textContent = "00:00"; $("totDur").textContent = wkPreview ? fmt(tot) : "--:--"; $("progBar").style.width = "0"; }
+    else { $("ivTag").textContent = "Resumen"; $("ivName").textContent = "Sesión terminada"; $("ivNext").textContent = ""; $("ivLeft").textContent = fmt(lastRun.tTot || 0); $("leftLbl").textContent = "en total"; }
   }
   const askRun = run && run.askIdx != null, askEnd = !run && lastRun && !isCalib(lastRun.wk) && lastRun.sessionRpe == null;
-  $("rpeBox").classList.toggle("hidden", !(askRun || askEnd));
+  const rpeBox = $("rpeBox"), rpeWasHidden = rpeBox.classList.contains("hidden");
+  rpeBox.classList.toggle("hidden", !(askRun || askEnd));
+  if (rpeWasHidden && (askRun || askEnd)) setTimeout(() => { try { rpeBox.scrollIntoView({ block:"center", behavior:"smooth" }); } catch(e){} }, 60);   // en el móvil la pregunta quedaba fuera de la pantalla
   if (askRun) $("rpeTitle").textContent = "¿Qué tan duro se siente el " + run.wk.iv[run.askIdx].name.toLowerCase() + " (" + targetOf(run.wk.iv[run.askIdx]) + " W)?";
   if (askEnd) $("rpeTitle").textContent = "¿Qué tan dura fue la sesión completa?";
   draw();
@@ -1564,22 +1690,32 @@ function draw(){
   const src = run || lastRun, wk = src ? src.wk : wkPreview; if (!wk) return;
   const total = wk.iv.reduce((a, x) => a + x.dur, 0), samples = src ? src.samples : [], sc = src && src === run ? run.scale : 1;
   const maxW = Math.max(...wk.iv.map(x => x.w * sc), ...samples.map(x => x.p ?? 0), 100) * 1.15;
-  const padL = 36, padB = 18, X = t => padL + t / total * (W - padL), Y = w => (H - padB) * (1 - w / maxW);
-  g.font = "11px " + col("--mono"); g.fillStyle = col("--muted"); g.strokeStyle = col("--line"); g.lineWidth = 1;
+  const padL = 36, padB = 18, padT = 24, X = t => padL + t / total * (W - padL), Y = w => padT + (H - padB - padT) * (1 - w / maxW);
+  g.font = "11px " + col("--mono"); g.fillStyle = col("--dim"); g.strokeStyle = col("--line"); g.lineWidth = 1;
   const stepW = maxW > 320 ? 100 : 50;
   for (let w = stepW; w < maxW; w += stepW){ g.beginPath(); g.moveTo(padL, Y(w)); g.lineTo(W, Y(w)); g.stroke(); g.fillText(w, 4, Y(w) + 4); }
   let t = 0; const starts = [];
-  wk.iv.forEach((iv, i) => {
+  wk.iv.forEach((iv, i) => {   // bloques de calidad en lima, el resto en gris; el intervalo en curso, más vivo
     starts.push(t);
-    g.globalAlpha = src && src === run && i === run.idx ? .55 : .28; g.fillStyle = col("--target");
-    g.fillRect(X(t) + .5, Y(iv.w * sc), X(t + iv.dur) - X(t) - 1, H - padB - Y(iv.w * sc)); t += iv.dur;
+    const quality = iv.type === "work" || iv.type === "step", cur = src && src === run && i === run.idx, x0 = X(t) + .5, x1 = X(t + iv.dur) - 1, y0 = Y(iv.w * sc);
+    g.globalAlpha = cur ? 1 : quality ? .7 : .9; g.fillStyle = quality ? col("--work") : col("--rest");
+    g.fillRect(x0, y0, x1 - x0, H - padB - y0);
+    if (cur){ g.globalAlpha = .5; g.fillStyle = "#ffffff"; g.fillRect(x0, y0, x1 - x0, 2); }
+    t += iv.dur;
   });
   g.globalAlpha = 1;
-  const line = (key, color, scale) => { g.beginPath(); g.strokeStyle = color; g.lineWidth = 1.6; let pen = false, n = {}; samples.forEach(s => { n[s.i] = (n[s.i] || 0) + 1; const v = s[key]; if (v == null){ pen = false; return; } const x = X(starts[s.i] + n[s.i]), y = scale(v); pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true; }); g.stroke(); };
-  line("p", col("--power"), Y);
-  line("hr", col("--hr"), v => (H - padB) * (1 - (v - 50) / 150));
-  if (run){ const x = X(starts[run.idx] + run.tInt + run.frac); g.strokeStyle = col("--ink"); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H - padB); g.stroke(); }
-  g.fillStyle = col("--muted");
+  const line = (key, color, width, scale) => { g.beginPath(); g.strokeStyle = color; g.lineWidth = width; let pen = false, n = {}; samples.forEach(s => { n[s.i] = (n[s.i] || 0) + 1; const v = s[key]; if (v == null){ pen = false; return; } const x = X(starts[s.i] + n[s.i]), y = scale(v); pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true; }); g.stroke(); };
+  line("hr", col("--hr"), 1.4, v => padT + (H - padB - padT) * (1 - (v - 50) / 150));
+  line("p", col("--target"), 1.8, Y);
+  if (run){   // cursor blanco con el tiempo transcurrido en una etiqueta lima
+    const x = X(starts[run.idx] + run.tInt + run.frac), lbl = fmt(run.tTot);
+    g.strokeStyle = "#ffffff"; g.lineWidth = 2; g.beginPath(); g.moveTo(x, padT - 4); g.lineTo(x, H - padB); g.stroke();
+    g.font = "bold 12px " + col("--font"); const tw = g.measureText(lbl).width + 14, lx = Math.min(Math.max(x - tw / 2, padL), W - tw);
+    g.fillStyle = col("--accent"); g.beginPath(); g.roundRect ? g.roundRect(lx, 2, tw, 18, 6) : g.rect(lx, 2, tw, 18); g.fill();
+    g.fillStyle = col("--accent-ink"); g.fillText(lbl, lx + 7, 15);
+    g.font = "11px " + col("--mono");
+  }
+  g.fillStyle = col("--dim");
   for (let m = 0; m <= total / 60; m += total > 2400 ? 10 : 5) g.fillText(m + "'", Math.min(X(m * 60), W - 22), H - 4);
 }
 function refreshStart(){
@@ -1591,7 +1727,29 @@ function refreshStart(){
   $("wkDesc").textContent = def.desc;
   wkPreview = needs ? null : buildWorkout(cfg.wk);
   document.querySelectorAll("#wkList label").forEach(l => l.classList.toggle("sel", l.dataset.id === cfg.wk));
+  const isPlan = def.id === "plan";
+  $("heroTag").textContent = isPlan ? "Sesión de hoy" : def.id === "calib" ? "Primer paso" : "Sesión elegida";
+  $("heroName").textContent = isPlan ? def.name.replace(/^Plan de hoy: /, "") : def.name;
+  $("heroSub").textContent = heroSummary(wkPreview) || def.short;
+  const erg = sim ? "Simulación" : trainer ? (bt.ctrlOk ? "ERG activo" : "Sin control") : null;
+  $("ergTxt").textContent = erg || ""; $("ergPill").classList.toggle("hidden", !erg);
+  $("wmFtp").textContent = cfg.ftp ? cfg.ftp + " W" : "—";
+  const main = wkPreview && !isCalib(wkPreview) ? wkPreview.iv.filter(x => x.type === "work" || x.type === "base").map(x => x.w) : [];
+  $("wmTarget").textContent = main.length ? Math.max(...main) + " W" : "—";
   render();
+}
+// Resumen corto de la sesión para la tarjeta grande: "3 × 8 min al 88 % (175 W) · 50 min".
+function heroSummary(wk){
+  if (!wk) return "";
+  const tot = Math.round(wk.iv.reduce((a, x) => a + x.dur, 0) / 60), f = cfg.ftp, pct = x => x.p != null ? Math.round(x.p * 100) : f ? Math.round(x.w / f * 100) : null;
+  const at = x => { const p = pct(x); return p ? " al " + p + " %" + (f ? " (" + x.w + " W)" : "") : ""; };
+  const steps = wk.iv.filter(x => x.type === "step"), work = wk.iv.filter(x => x.type === "work"), base = wk.iv.filter(x => x.type === "base");
+  let s = "";
+  if (steps.length) s = "Escalones de " + Math.round(steps[0].dur / 60) + " min desde " + steps[0].w + " W; termina cuando marques 7";
+  else if (wk.zone === "short" || wk.zone === "ou") s = wk.name;
+  else if (work.length) s = work.length + " × " + Math.round(work[0].dur / 60) + " min" + at(work[0]);
+  else if (base.length) s = Math.round(base[0].dur / 60) + " min" + at(base[0]);
+  return (s ? s + " · " : "") + tot + " min";
 }
 
 /* ---------- Inicio ---------- */
@@ -1680,6 +1838,11 @@ $("inSyncRepo").addEventListener("input", e => { sync.repo = e.target.value.trim
 $("inSyncToken").addEventListener("input", e => { sync.token = e.target.value.trim(); sync.sha = null; store.put("sync", sync); });
 $("btnSync").onclick = () => { if (!syncReady()) setSyncMsg("Indica el repositorio (usuario/nombre) y el token."); else syncNow(); };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && syncTimer){ clearTimeout(syncTimer); syncTimer = null; syncNow(); } });
+{ const d = new Date().toLocaleDateString("es", { weekday:"long", day:"numeric", month:"long" }); $("todayTxt").textContent = d.charAt(0).toUpperCase() + d.slice(1); }
+{ const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;0,700;1,600;1,700&family=Barlow+Condensed:ital,wght@0,600;0,700;1,700;1,800&display=swap"; document.head.appendChild(l); }
+{ const links = Array.from(document.querySelectorAll("#nav a")), secs = links.map(a => $(a.getAttribute("href").slice(1)));   // sección visible → enlace activo
+  let raf = null; const upd = () => { raf = null; let on = 0; secs.forEach((s, i) => { if (s && !s.closest(".hidden") && s.getBoundingClientRect().top <= 140) on = i; }); links.forEach((a, i) => a.classList.toggle("on", i === on)); };
+  window.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(upd); }, { passive:true }); upd(); }
 checkSaved(); renderHistory(); renderLoad(); showPlan(cfg.plan); refreshStart(); setInterval(tick, 250); render();
 if (syncReady()) syncNow();
 </script>

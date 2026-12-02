@@ -10,7 +10,9 @@ Abrir `index.html` en Chrome o Edge (escritorio) o Chrome en Android. Web Blueto
 
 1. Cerrar otras apps que controlen el rodillo (Zwift, Tacx, Garmin Connect).
 2. "Conectar rodillo" y "Conectar banda de pulso". Un segundo clic en el mismo botón desconecta. Si se pierde la conexión, la app reintenta durante un minuto.
-3. Decir cuántos minutos hay ("Plan de hoy", vale cualquier número, 53 por ejemplo) y pedir una propuesta, o elegir una sesión fija. "Empezar".
+3. Decir cuántos minutos hay ("¿Cuánto tiempo tienes hoy?", vale cualquier número, 53 por ejemplo) y pedir una propuesta, o elegir una sesión fija en "Sesiones". La tarjeta grande "Sesión de hoy" muestra la elegida con su estructura y su perfil de potencia. "Iniciar sesión".
+
+La pantalla principal ("Hoy") tiene una barra lateral con las secciones Hoy, Semana, Entrenamientos, Progreso y Ajustes (en el móvil pasa a una fila arriba) y, junto a la sesión, "Tu semana": la carga de cada día de la semana en curso, el FTP y el objetivo del día. Durante la sesión solo queda la pantalla de sesión: intervalo en curso y tiempo restante, potencia actual con el objetivo, cadencia, pulso, la gráfica con el cursor y la barra de progreso con los controles (en el móvil quedan fijos abajo). Los títulos usan la fuente Barlow Condensed: si hay conexión se pide una sola vez a Google Fonts (fonts.googleapis.com; es la única petición de la app aparte de la sincronización opcional) y sin red se usa la fuente condensada del sistema, sin más cambios.
 
 Durante la sesión:
 
@@ -21,7 +23,7 @@ Durante la sesión:
 
 ## Planificador: "tengo 53 minutos"
 
-En la pantalla inicial, "Plan de hoy" pide los minutos disponibles y cómo te sientes, y propone una sesión completa de esa duración (la recuperación se limita a 45 minutos y la calibración tiene la suya) con la explicación de por qué esa y no otra. "Usar esta sesión" la carga y, si el rodillo o la simulación están listos, la empieza. La propuesta queda como una sesión más en la lista ("Plan de hoy: …").
+En la pantalla inicial, "¿Cuánto tiempo tienes hoy?" pide los minutos disponibles y cómo te sientes, y propone una sesión completa de esa duración (la recuperación se limita a 45 minutos y la calibración tiene la suya) con la explicación de por qué esa y no otra. "Usar esta sesión" la carga y, si el rodillo o la simulación están listos, la empieza. La propuesta queda como una sesión más en la lista ("Plan de hoy: …").
 
 **Con qué decide.** Todo lo que sabe está en el navegador, en "Carga de entrenamiento y objetivo":
 
