@@ -7,8 +7,10 @@
    pausa y pausa automática, una sesión de resistencia a velocidad real con un bloqueo del hilo y una pausa (eventos de pausa
    en el FIT y hueco en el TCX), una sesión interrumpida que se continúa, se recupera como resultado y se descarta,
    comprobaciones unitarias con muestras sintéticas (huecos, ráfagas, datos ausentes), los parsers Bluetooth y la calibración,
-   y el planificador (reglas del día, construcción exacta, modelo de carga, niveles, importación FIT/TCX/ZIP/GZ, sesión de 53 min).
-   Tarda unos seis minutos. Termina con código 1 si alguna comprobación falla. */
+   el planificador (reglas del día, construcción exacta, modelo de carga, niveles, importación FIT/TCX/ZIP/GZ, sesión de 53 min),
+   la copia de seguridad y la sincronización con un GitHub simulado (dos dispositivos, dos pestañas, conflicto real, reloj adelantado,
+   repositorio público), la vista semanal con fecha fija, una serie 30/15 de principio a fin y la eficiencia aeróbica.
+   Tarda unos doce minutos. Con --solo=nombre corre un solo escenario. Termina con código 1 si alguna comprobación falla. */
 "use strict";
 const path = require("path");
 const fs = require("fs");
@@ -360,14 +362,14 @@ async function planner(page){
                   overFresh:z({ weekDone:340 }), eve:z({ phase:{ id:"eve", d:2 } }), after:z({ phase:{ id:"after", d:-1 } }), afterShort:z({ phase:{ id:"after", d:-1 } }, 40), monoLight:z({ monotony:2.5, daysInRow:4, loaded7:2 }),
                   fatiguedLong:z({ tsb:-26 }, 180), minutes31:z({}, 31), minutes32:z({}, 32), tempoAfterLoad:z({ hardWeek:2, lastHardDays:2, daysInRow:1 }) };
     levels.ss = 30; out.thr = z({ hardZones:["ss"] }); out.vo2 = z({ hardZones:["ss", "thr"] }); out.afterVo2 = z({ hardZones:["vo2", "ss"] }); out.vo2short = z({ hardZones:["ss", "thr"] }, 34); out.noThr = z({ hardZones:["ss", "ss"] });
-    levels.thr = 20; out.ou = z({ hardZones:["ss", "vo2", "thr"] }); out.ouShort = z({ hardZones:["ss", "vo2", "thr"] }, 39); out.v30 = z({ hardZones:["ou", "ss", "vo2"] }); out.v30Short = z({ hardZones:["ou", "ss", "vo2"] }, 39); out.afterV30 = z({ hardZones:["short", "ou", "ss"] });
-    out.ouCounts = z({ hardZones:["ss", "ou", "ss"] }); levels.thr = 16; out.ouNoLevel = z({ hardZones:["ss", "vo2", "thr"] });
+    levels.thr = 24; out.ou = z({ hardZones:["ss", "vo2", "thr"] }); out.ouShort = z({ hardZones:["ss", "vo2", "thr"] }, 39); out.v30 = z({ hardZones:["ou", "ss", "vo2"] }); out.v30Short = z({ hardZones:["ou", "ss", "vo2"] }, 39); out.afterV30 = z({ hardZones:["short", "ou", "ss"] });
+    out.ouCounts = z({ hardZones:["ss", "ou", "ss"] }); levels.thr = 20; out.ouLevel20 = z({ hardZones:["ss", "vo2", "thr"] }); levels.thr = 16; out.ouNoLevel = z({ hardZones:["ss", "vo2", "thr"] });
     goal.aim = "base"; out.base = z({ hardZones:["ss", "thr"] }); goal.aim = "maintain"; out.maint = z({ hardZones:["ss"] }); goal.aim = aim; levels.ss = 24;
     return out;
   });
   check(d.fresh === "ss" && d.thr === "thr" && d.vo2 === "vo2" && d.afterVo2 === "ss" && d.vo2short === "ss" && d.noThr === "thr" && d.whyN >= 3, "rotación sweet spot → umbral → VO2max (sin umbral previo no hay VO2max), con el estado explicado (" + [d.fresh, d.thr, d.vo2, d.afterVo2, d.vo2short, d.noThr].join(", ") + ")");
-  check(d.ou === "ou" && d.ouShort === "ss" && d.v30 === "short" && d.v30Short === "vo2" && d.afterV30 === "ss" && d.ouCounts === "vo2" && d.ouNoLevel === "thr",
-        "variantes: tras umbral estable toca over-under (con nivel ≥ 20 y 40 min; con 39 min ni siquiera umbral), tras VO2max largo tocan series 30/15 (con 40 min, si no VO2max), un over-under cuenta como umbral para la rotación (" + [d.ou, d.ouShort, d.v30, d.v30Short, d.afterV30, d.ouCounts, d.ouNoLevel].join(", ") + ")");
+  check(d.ou === "ou" && d.ouShort === "ss" && d.v30 === "short" && d.v30Short === "vo2" && d.afterV30 === "ss" && d.ouCounts === "vo2" && d.ouLevel20 === "thr" && d.ouNoLevel === "thr",
+        "variantes: over-under solo tras completar un 2×10 (nivel ≥ 24; con 20 aún no) y con 40 min (con 39 ni siquiera umbral), tras VO2max largo tocan series 30/15 (con 40 min, si no VO2max), un over-under cuenta como umbral para la rotación (" + [d.ou, d.ouShort, d.v30, d.v30Short, d.afterV30, d.ouCounts, d.ouLevel20, d.ouNoLevel].join(", ") + ")");
   check(d.eve === "open" && d.after === "easy" && d.afterShort === "rec" && d.monoLight === "ss" && d.fatiguedLong === "end:90" && d.minutes31 === "end" && d.minutes32 === "ss", "víspera → activación; tras el evento → suave; monotonía solo con cuatro días cargados; forma −26 → como mucho 90 min; 32 min es el mínimo para intervalos");
   check(d.fatigued === "rec:40" && d.tired === "easy" && d.tiredShort === "rec" && d.hardToday === "rec" && d.row6 === "rec" && d.mono === "rec", "frenos: forma < −30, cansancio, sesión dura hoy, seis días seguidos, monotonía");
   check(d.yesterday === "end" && d.weekFull === "tempo" && d.weekFullTsbLow === "end" && d.tempoAfterLoad === "end" && d.over === "rec" && d.overFresh === "rec" && d.short === "end" && d.tsb26 === "end:90", "sin intensidad: un día entre duras, cupo semanal (tempo si hay forma y ayer fue descanso), semana cumplida (aunque haya forma), poco tiempo, forma < −25");
@@ -407,9 +409,10 @@ async function planner(page){
     for (const [a, b, c] of [[true, 1, 6], [true, 1, 8], [true, 1, 9], [false, 1, 6], [true, .94, 8], [false, 1, 8]]){ levels.ss = 24; r.push(updateLevels(mk(a, b, c)) + " → " + levels.ss); }
     levels.ss = 30; updateLevels(mk(false, 1, 8)); r.push("30/24 → " + levels.ss);   // sesión más corta que el nivel: baja un escalón desde el nivel, no desde la sesión
     levels.ss = 30; updateLevels(mk(true, 1, 6)); r.push("30/24 ok → " + levels.ss);
+    levels.thr = 24; updateLevels({ wk:{ planned:16, zone:"thr" }, summary:{ zone:"thr", doneAll:true, scaleMin:1, rpe:9 } }); r.push("thr 24/16 con 9 → " + levels.thr); levels.thr = 16;   // acortada por el afinamiento y completada con 9: un escalón, no dos
     levels.ss = 24; store.set("levels", levels); return r;
   });
-  check(lv.map(x => x.split("→ ")[1]).join() === "27,24,16,24,16,16,24,30" && /27 min/.test(lv[0]), "niveles: 24 → 27 con esfuerzo 6; igual con 8; baja a 16 con 9, o con 8 si no se completó o se bajó la intensidad; desde 30 una sesión de 24 fallida deja 24 y una buena no sube");
+  check(lv.map(x => x.split("→ ")[1]).join() === "27,24,16,24,16,16,24,30,20" && /27 min/.test(lv[0]), "niveles: 24 → 27 con esfuerzo 6; igual con 8; baja a 16 con 9, o con 8 si no se completó o se bajó la intensidad; desde 30 una sesión de 24 fallida deja 24 y una buena no sube; una acortada completada con 9 baja un escalón");
   const el = await page.evaluate(() => {
     const old = goal.lthr, f = cfg.ftp; goal.lthr = 160; cfg.ftp = 200;
     const r = [{ secs:3600, np:170 }, { secs:3600, avgHr:144 }, { secs:3600, rpe:4 }, { secs:3600 }, { secs:3600, avgHr:144, rpe:7 }, { secs:3600, np:150, hardSecs:1500 }, { secs:12000, np:140 }, { secs:3600, avgHr:110 }].map(entryLoad);
@@ -612,6 +615,7 @@ function fakeGitHub(){
   const st = { content:null, sha:0, puts:0, conflicts:0, raceOnce:null };   // raceOnce: tras el próximo GET, "otro dispositivo" sube ese contenido (sha nuevo) → el PUT siguiente choca
   return { st, async route(route){
     const req = route.request(), m = req.method();
+    if (/^https:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+$/.test(req.url())) return route.fulfill({ status:200, contentType:"application/json", body:JSON.stringify({ private:!st.public }) });
     if (!/^https:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+\/contents\//.test(req.url())) return route.abort();
     if (!/^Bearer github_pat_/.test(req.headers().authorization || "")) return route.fulfill({ status:401, contentType:"application/json", body:'{"message":"Bad credentials"}' });
     if (m === "GET"){
@@ -632,11 +636,12 @@ function fakeGitHub(){
 async function syncBackup(page, browser){
   const runSync = pg => pg.evaluate(async () => { clearTimeout(syncTimer); syncTimer = null; while (syncBusy) await new Promise(r => setTimeout(r, 50)); return syncNow(); });   // sin carreras con la subida diferida
   console.log("Copia de seguridad: descargar y fusionar");
-  await page.evaluate(() => { store.set("ftp", 200); });
+  await page.evaluate(() => { store.set("ftp", 200); store.set("goal", goal); store.set("levels", levels); sync.repo = "vicente/rodillo-datos"; sync.token = "github_pat_prueba_123456"; store.put("sync", sync); });
   const h0 = await page.evaluate(() => store.get("history", []).length);
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#btnBackup")]);
   const copy = JSON.parse(fs.readFileSync(await dl.path(), "utf8"));
-  check(/^rodillo-copia-\d{4}-\d{2}-\d{2}\.json$/.test(dl.suggestedFilename()) && copy.v === 1 && copy.history.length === h0 && copy.ftp === 200 && copy.levels && copy.goal && copy.meta, "copia JSON con historial, niveles, objetivo, FTP y marcas de tiempo (" + dl.suggestedFilename() + ")");
+  check(/^rodillo-copia-\d{4}-\d{2}-\d{2}\.json$/.test(dl.suggestedFilename()) && copy.v === 1 && copy.history.length === h0 && copy.ftp === 200 && copy.levels && copy.goal && copy.meta && copy.exportedAt && !("sync" in copy) && !/github_pat/.test(JSON.stringify(copy)), "copia JSON con historial, niveles, objetivo, FTP y marcas de tiempo, sin el token (" + dl.suggestedFilename() + ")");
+  await page.evaluate(() => { sync.repo = ""; sync.token = ""; store.put("sync", sync); });
   const extra = JSON.parse(JSON.stringify(copy)); extra.history.unshift({ key:1234, date:new Date(Date.now() - 86400000 * 15).toISOString(), name:"De otra copia", secs:3000, avgP:140, np:150, avgHr:135, rpe:5, ftp:200, ftpNew:null, tss:28, est:false, hard:false, zone:null, work:0, full:false, at:1 });
   extra.ext = [{ key:7000, date:new Date(Date.now() - 86400000 * 16).toISOString(), name:"Externa de la copia", secs:3600, np:150, src:"archivo", at:1 }];
   await page.setInputFiles("#inRestore", [{ name:"copia.json", mimeType:"application/json", buffer:Buffer.from(JSON.stringify(extra)) }]);
@@ -645,6 +650,15 @@ async function syncBackup(page, browser){
   const bad = await page.evaluate(() => { const m = mergeData({ meta:{ ftp:5 }, ftp:200, history:[], ext:[], extDel:{} }, { meta:{ ftp:9 }, ftp:210, history:[], ext:[{ key:1, at:3, name:"x" }], extDel:{ 1:4 } }); return [m.ftp, m.meta.ftp, m.ext.length]; });
   const readd = await page.evaluate(() => mergeData({ ext:[{ key:1, at:10, name:"otra vez" }] }, { extDel:{ 1:4 } }).ext.length);
   check(bad.join() === "210,9,0" && readd === 1, "fusión: gana el FTP más reciente, la lápida borra la externa y una externa añadida después de borrarla vuelve");
+  const cm = await page.evaluate(() => {
+    const A = { levels:{ ss:30 }, meta:{} }, B = { levels:{ ss:24 }, meta:{} }, ab = mergeData(A, B), ba = mergeData(B, A);
+    const e = (at, rpe) => ({ key:1, date:"2026-12-01T10:00:00Z", secs:60, name:"a", at, rpe });
+    return { same:canon(ab) === canon(ba), ss:ab.levels.ss, legacy:mergeData({ meta:{} }, { levels:{ ss:30 }, meta:{} }).levels.ss, newer:mergeData({ history:[e(9, 6)] }, { history:[e(5, null)] }).history[0].rpe, tie:mergeData({ history:[e(0, null)] }, { history:[e(0, 6)] }).history[0].rpe,
+             future:mergeData({ ftp:215, meta:{ ftp:Date.now() } }, { ftp:230, meta:{ ftp:Date.now() + 30 * 86400000 } }).meta.ftp <= Date.now() + 86400000 + 1000 };
+  });
+  check(cm.same && cm.ss === 30 && cm.legacy === 30 && cm.newer === 6 && cm.tie === 6 && cm.future, "fusión conmutativa con empate determinista, un valor guardado gana a uno nunca guardado, en el historial gana la marca más reciente y en empate la entrada con esfuerzo, las marcas futuras se recortan");
+  const bad2 = await page.evaluate(() => { const c = cleanData({ v:1, history:[{}, { key:"abc", name:5, secs:"x" }, { key:5, date:"2026-11-01T10:00:00Z", secs:600, name:"<b>x</b>".repeat(40) }], ext:[null, { key:7, date:"2026-11-02T10:00:00Z", secs:600 }], goal:"hola", levels:{ ss:"30", thr:20 }, plan:{ wk:{ iv:[{}] } }, meta:{ ftp:"x", goal:5 }, extDel:[1] }); return [c.history.length, c.history[0].name.length, c.ext.length, c.goal, c.levels, c.plan, c.meta, c.dropped]; });
+  check(bad2[0] === 1 && bad2[1] === 80 && bad2[2] === 1 && bad2[3] === undefined && JSON.stringify(bad2[4]) === '{"thr":20}' && bad2[5] === undefined && JSON.stringify(bad2[6]) === '{"goal":5}' && bad2[7] === 3, "una copia manipulada se limpia: entradas inválidas fuera, nombres acotados, objetivo y plan descartados, niveles y marcas solo numéricos");
 
   console.log("Sincronización con un GitHub simulado entre dos dispositivos");
   const gh = fakeGitHub();
@@ -661,16 +675,30 @@ async function syncBackup(page, browser){
   await pageB.fill("#inSyncRepo", "vicente/rodillo-datos"); await pageB.fill("#inSyncToken", "github_pat_prueba_123456"); await pageB.click("#btnSync");
   await waitFor(pageB, () => /Sincronizado/.test(document.getElementById("syncMsg").textContent), "sincronización en B", 10000);
   check(await pageB.evaluate(() => store.get("history", []).length) === h0 + 1 && (await pageB.inputValue("#inFtp")) === "200" && (await pageB.$$eval("#history tbody tr", r => r.length)) === h0 + 1 && (await pageB.$$eval("#extList tbody tr", r => r.length)) === 1, "el segundo dispositivo recibe historial, FTP y externas, y la pantalla lo muestra");
-  check(gh.st.puts === 1, "si nada cambió, no se vuelve a subir");
+  await page.fill("#inMin", "77");
+  check((await runSync(page)) === "ok" && gh.st.puts === 1 && (await page.inputValue("#inMin")) === "77", "si nada cambió, no se vuelve a subir ni se repinta (lo tecleado sin guardar sigue ahí)");
+  const pageC = await page.context().newPage(); await pageC.route("https://api.github.com/**", gh.route); await pageC.goto(URL);
+  await page.evaluate(() => { levels.ss = 36; store.set("levels", levels); });
+  check((await runSync(pageC)) === "ok" && JSON.parse(gh.st.content).levels.ss === 36 && await pageC.evaluate(() => levels.ss === 36), "otra pestaña del mismo navegador sube lo que escribió la primera (lee el almacén, no su memoria) y se pone al día");
+  await pageC.close();
   await pageB.click("#extList tbody tr:first-child button[data-del]");
   check((await runSync(pageB)) === "ok" && JSON.parse(gh.st.content).ext.length === 0 && JSON.parse(gh.st.content).extDel[7000] > 0, "borrar una externa en B deja una lápida en el archivo remoto");
   check((await runSync(page)) === "ok" && await page.evaluate(() => store.get("ext", []).length) === 0 && (await page.$$eval("#extList tbody tr", r => r.length)) === 0, "A recibe el borrado");
   await pageB.evaluate(() => { goal.days = 5; store.set("goal", goal); });
   await page.evaluate(() => { store.set("minutes", 75); });
   check((await runSync(pageB)) === "ok", "B sube su cambio de objetivo");
-  gh.st.raceOnce = gh.st.content;   // entre el GET y el PUT de A, "otro dispositivo" vuelve a subir: el PUT de A choca (409) y A repite la fusión
-  check((await runSync(page)) === "ok" && gh.st.conflicts === 1 && await page.evaluate(() => goal.days === 5 && store.get("minutes") === 75), "un conflicto real se resuelve volviendo a fusionar: A acaba con los dos cambios (" + gh.st.conflicts + " conflicto)");
-  check((await runSync(pageB)) === "ok" && await pageB.evaluate(() => goal.days === 5 && store.get("minutes") === 75) && (await pageB.inputValue("#inMin")) === "75", "y B también, con la pantalla al día");
+  const third = JSON.parse(gh.st.content); third.ftp = 205; third.meta.ftp = Date.now() + 1000;   // entre el GET y el PUT de A, "otro dispositivo" sube un tercer cambio: el PUT de A choca (409) y A repite la fusión
+  gh.st.raceOnce = JSON.stringify(third);
+  check((await runSync(page)) === "ok" && gh.st.conflicts === 1 && await page.evaluate(() => goal.days === 5 && store.get("minutes") === 75 && cfg.ftp === 205) && (await page.inputValue("#inFtp")) === "205", "un conflicto real se resuelve volviendo a fusionar: A acaba con los tres cambios (" + gh.st.conflicts + " conflicto)");
+  check((await runSync(pageB)) === "ok" && await pageB.evaluate(() => goal.days === 5 && store.get("minutes") === 75 && cfg.ftp === 205) && (await pageB.inputValue("#inMin")) === "75", "y B también, con la pantalla al día");
+  await page.evaluate(() => { const m = store.get("meta", {}); m.ftp = Date.now() + 10 * 86400000; store.put("meta", m); store.put("ftp", 230); });   // A con el reloj diez días adelantado
+  check((await runSync(page)) === "ok" && (await runSync(pageB)) === "ok" && (await pageB.inputValue("#inFtp")) === "230", "un FTP escrito con el reloj adelantado llega a B");
+  await pageB.fill("#inFtp", "215");
+  check((await runSync(pageB)) === "ok" && (await runSync(page)) === "ok" && (await page.inputValue("#inFtp")) === "215" && JSON.parse(gh.st.content).ftp === 215, "la corrección de B prevalece aunque la marca de A viniera del futuro");
+  gh.st.public = true; await page.evaluate(() => { sync.checkedRepo = null; store.put("sync", sync); });
+  check(/público/.test(await runSync(page)) && /público/.test(await text(page, "syncMsg")), "un repositorio público se rechaza antes de subir nada");
+  gh.st.public = false; await page.evaluate(() => { sync.checkedRepo = null; store.put("sync", sync); });
+  check((await runSync(page)) === "ok", "y vuelve a funcionar cuando es privado");
   await pageB.evaluate(() => { sync.token = "token_malo_123456"; store.put("sync", sync); });
   check(/token rechazado/.test(await runSync(pageB)) && /token rechazado/.test(await text(pageB, "syncMsg")), "un token rechazado se explica");
   check(errB.length === 0, "sin errores de JavaScript en el segundo dispositivo" + (errB.length ? ": " + errB.join(" | ") : ""));
@@ -688,15 +716,21 @@ async function week(page){
                           { key:2, date:dayOf("2026-12-03").toISOString(), name:"Resistencia 60 min", secs:3600, avgP:130, np:132, avgHr:130, rpe:4, ftp:200, ftpNew:null, tss:44, est:false, hard:false, zone:"end", work:0, full:false }]);
     store.set("ext", []); goal.weekdays = [false, true, false, true, false, true, true]; goal.days = 4; goal.aim = "ftp"; store.set("minutes", 60); levels.ss = 24;
     const wp = weekPlan(now), rows = wp.rows.map(r => [r.day.slice(5), r.planned, r.entries.map(x => x.name).join("|"), r.proposal ? r.proposal.name + (r.proposal.hard ? "*" : "") : ""]);
-    const wd1 = weekdaysOf().join(","); goal.weekdays = null; goal.days = 3; const wd2 = weekdaysOf().join(",");
+    const wd1 = weekdaysOf().join(","); goal.weekdays = null; goal.days = 3; const wd2 = weekdaysOf().join(","); goal.weekdays = [false, true, false, true, false, true, true]; goal.days = 4;
+    const names = wp => wp.rows.map(r => r.proposal ? r.proposal.name : "").join("|");
+    const f = cfg.ftp; cfg.ftp = null; const noFtp = names(weekPlan(now)); cfg.ftp = f;
+    const hh = store.get("history", []); hh.push({ key:3, date:dayOf("2026-12-08").toISOString(), name:"Resistencia 45 min", secs:2700, tss:45, hard:false, zone:"end", work:0, full:false }); store.set("history", hh);
+    const trained = names(weekPlan(now)); hh.pop(); store.set("history", hh);
+    const pl = cfg.plan; cfg.plan = { key:1, made:"2026-12-08", minutes:53, feel:"normal", ftp:200, wk:buildPlan("ss", 53).wk, why:["prueba"] }; const withPlan = names(weekPlan(now)); cfg.plan = pl;
     store.set("history", h); store.set("ext", e); Object.assign(goal, g); store.set("goal", goal); store.set("minutes", m);
-    return { rows, monday:wp.monday, wd1, wd2, hardN:rows.filter(r => /\*$/.test(r[3])).length };
+    return { rows, monday:wp.monday, wd1, wd2, hardN:rows.filter(r => /\*$/.test(r[3])).length, noFtp, trained, withPlan };
   });
   const byDay = Object.fromEntries(w.rows.map(r => [r[0], r]));
   check(w.monday === "2026-12-07" && w.rows.length === 7 && byDay["12-07"][2] === "Sweet spot 3×8" && !byDay["12-07"][3] && !byDay["12-09"][1] && byDay["12-09"][3] === "", "semana del lunes 7: el lunes muestra lo hecho, el miércoles no es día de entrenamiento");
   check(/^Resistencia/.test(byDay["12-08"][3]) && /\*$/.test(byDay["12-10"][3]) && /^Tempo/.test(byDay["12-12"][3]) && /^Resistencia/.test(byDay["12-13"][3]) && w.hardN === 1,
         "martes suave (dura ayer), jueves dura (la segunda del cupo tras la del lunes), sábado tempo (cupo lleno, viernes libre), domingo resistencia (tras el tempo): " + w.rows.filter(r => r[3]).map(r => r[0] + " " + r[3]).join(", "));
   check(w.wd1 === "false,true,false,true,false,true,true" && w.wd2 === "false,true,false,true,false,true,false", "días marcados y reparto por defecto con tres días (martes, jueves, sábado)");
+  check(w.noFtp === "|Calibración suave|||||" && w.trained.split("|")[1] === "" && w.trained.split("|").filter(Boolean).length === 3 && w.withPlan.split("|")[1] === "Sweet spot 3×8", "sin FTP solo la calibración; con un rodaje ya hecho hoy no se propone una segunda sesión; con una propuesta pedida hoy la semana la usa tal cual");
   await page.evaluate(() => renderLoad());
   check((await page.$$eval("#weekTbl tbody tr", r => r.length)) === 7 && /hoy/.test(await page.$eval("#weekTbl", e => e.textContent)) && /TSS en la semana/.test(await text(page, "weekNote")), "tabla de la semana con siete filas, el día de hoy marcado y el resumen");
   await page.click('#inWeekdays input.wd[data-d="4"]');
@@ -712,12 +746,11 @@ async function shortSession(page){
   await page.reload(); await page.click("#btnSim");
   check((await text(page, "ivName")) === "30/15 2×13" && (await text(page, "ivNext")) === "Duración máxima 40 min", "la serie 30/15 queda seleccionada: 40 min");
   await page.click("#btnStart");
-  await waitFor(page, () => run && /^30\/15 1 de 2 · 3\/13/.test(run.wk.iv[run.idx].name), "tercera repetición", 60000);
-  check(await page.evaluate(() => run.wk.iv[run.idx].dur === 30 && run.wk.iv[run.idx + 1].dur === 15 && run.wk.iv[run.idx + 1].name === "Suave"), "el motor avanza por las repeticiones de 30 y 15 s");
   await waitResults(page);
+  check(await page.evaluate(() => { const n = i => lastRun.samples.filter(s => s.i === i).length, k = lastRun.wk.iv.findIndex(x => x.name === "30/15 1 de 2 · 3/13"); return k > 0 && n(k) === 30 && lastRun.wk.iv[k + 1].name === "Suave" && n(k + 1) === 15; }), "el motor registra 30 muestras en cada repetición y 15 en cada descanso");
   await page.click('#rpeScale button[data-v="7"]');
   const r = await page.evaluate(() => ({ work:lastRun.summary.work, doneAll:lastRun.summary.doneAll, hard:lastRun.summary.hard, zone:lastRun.summary.zone, lvl:levels.short, msg:lastRun.levelMsg, n:lastRun.summary.per.length, secs:lastRun.summary.secs }));
-  check(r.work === 13 && r.doneAll && r.hard && r.zone === "short" && r.lvl === 19.5 && /19.5 min/.test(r.msg) && r.secs === 2400, "13 min de trabajo en 26 repeticiones, sesión dura, nivel 13 → 19,5 (" + r.msg + ")");
+  check(r.work === 13 && r.doneAll && r.hard && r.zone === "short" && r.lvl === 19.5 && /19,5 min/.test(r.msg) && r.secs === 2400, "13 min de trabajo en 26 repeticiones, sesión dura, nivel 13 → 19,5 con coma (" + r.msg + ")");
   const fp = parseFit(await fitBytes(page));
   check(fp.crcOk && fp.msgs[19].length === r.n && fp.msgs[19].filter(l => l[8] === 30000).length === 26, "FIT íntegro con una vuelta por repetición (26 de 30 s)");
   await page.click("#btnNew");
@@ -735,22 +768,35 @@ async function efficiency(page){
   });
   const efRef = 130 / 123, decRef = (1 - 120 / 126) * 100;   // 1920 s estables: mitad a 120 ppm, mitad a 126
   check(Math.abs(r.ef - efRef) < 1e-6 && Math.abs(r.dec - decRef) < 1e-6 && Math.abs(r.hrS - 123) < 1e-9 && r.pS === 130 && r.noEf === null, "eficiencia 130/123 W/ppm y desacople 4,76 % en los 32 min estables; sin pulso no hay eficiencia");
+  const th = await page.evaluate(() => {
+    const mk = (zone, blocks) => { let t = 1700000000, i = 0; const iv = [], S = [];
+      for (const b of blocks){ iv.push({ name:b.n || "b", dur:b.dur, p:b.p, w:Math.round(200 * b.p), type:b.type || "base" }); for (let k = 0; k < b.dur; k++) S.push({ ts:t++ * 1000, i, w:0, p:Math.round(200 * b.p), hr:b.hr, cad:90 }); i++; }
+      return summarize({ wk:{ id:"plan", name:"x", zone, iv }, samples:S, rpe:{}, startedAt:1700000000000, ftpAtStart:200, scaleMin:1, scaleMax:1 }); };
+    const r7 = mk("end", [{ dur:420, p:.65, hr:120 }]), r17 = mk("end", [{ dur:1020, p:.65, hr:120 }]), r18 = mk("end", [{ dur:1080, p:.65, hr:120 }]), r23 = mk("end", [{ dur:1380, p:.65, hr:120 }]);
+    const ss = mk("ss", [{ dur:480, p:.88, hr:150, type:"work" }, { dur:240, p:.55, hr:120, type:"rest" }, { dur:480, p:.88, hr:150, type:"work" }, { dur:240, p:.55, hr:120, type:"rest" }, { dur:480, p:.88, hr:150, type:"work" }, { dur:1200, p:.65, hr:125 }]);
+    const two = mk("end", [{ dur:700, p:.65, hr:120 }, { dur:700, p:.65, hr:122 }]);
+    return { r7:r7.ef ?? null, r17:r17.ef ?? null, r18:[r18.ef != null, r18.decoupling ?? null], r23:[r23.ef != null, r23.decoupling != null], ss:[Math.round(ss.ef * 1000) / 1000, ss.decoupling ?? null, ss.pSteady], two:[two.ef != null, two.decoupling ?? null] };
+  });
+  check(th.r7 === null && th.r17 === null && th.r18[0] && th.r18[1] === null && th.r23[0] && th.r23[1], "umbrales: un bloque de 7 min no cuenta; con 17 min (14 estables) no hay eficiencia; con 18 sí pero sin desacople; con 23 (20 estables) los dos");
+  check(th.ss[0] === Math.round(130 / 125 * 1000) / 1000 && th.ss[1] === null && th.ss[2] === 130 && th.two[0] && th.two[1] === null, "la eficiencia toma solo el tramo a una intensidad que más dura (el relleno al 65 %, no los bloques al 88 %) y el desacople no se calcula en intervalos ni con varios bloques");
   const tr = await page.evaluate(() => {
     const h = store.get("history", []), today = Date.now(), mk = (d, ef, zone) => ({ key:9e8 + d, date:new Date(today - d * 86400000).toISOString(), name:"Resistencia", secs:3600, tss:40, hard:false, zone, ef, dec:3, hrS:125, pS:135, at:1 });
-    store.set("history", [mk(28, 1.00, "end"), mk(21, 1.02, "end"), mk(14, 1.04, "end"), mk(7, 1.06, "end"), mk(3, 1.3, "ss")]);
-    const a = efTrend("end"), b = efTrend("ss"), plan = proposePlan(53, "normal"), why = plan.why.join(" ");
+    const hi = mk(10, 1.5, "end"); hi.pS = 160;   // misma zona pero a otra potencia (FTP más alto): no entra en la comparación
+    store.set("history", [mk(28, 1.00, "end"), mk(21, 1.02, "end"), mk(14, 1.04, "end"), mk(7, 1.06, "end"), mk(3, 1.3, "ss"), hi]);
+    const a = efTrend("end"), b = efTrend("ss"), plan = proposePlan(53, "normal"), why = plan.why.join(" "), tired = proposePlan(53, "cansado").why.join(" ");
     renderLoad(); const note = document.getElementById("efNote").textContent, rows = document.querySelectorAll("#efTbl tbody tr").length;
     store.set("history", h); store.del("plan"); cfg.plan = null; renderLoad();
-    return { pct:a && a.pct, n:a && a.n, weeks:a && a.weeks, b, why, note, rows };
+    return { pct:a && a.pct, n:a && a.n, weeks:a && a.weeks, b, why, tired, note, rows };
   });
-  check(Math.abs(tr.pct - 6) < .05 && tr.n === 4 && tr.weeks === 3 && tr.b === null, "tendencia en resistencia: +6 % en tres semanas con cuatro sesiones; con una sola de sweet spot no hay tendencia");
+  check(/no es concluyente/.test(tr.tired) && !/apoya probar/.test(tr.tired), "cansado: la subida de eficiencia no se presenta como apoyo para subir el FTP");
+  check(Math.abs(tr.pct - 6) < .05 && tr.n === 4 && tr.weeks === 3 && tr.b === null, "tendencia en resistencia: +6 % en tres semanas con cuatro sesiones a la misma potencia (la de otra potencia queda fuera); con una sola de sweet spot no hay tendencia");
   check(/potencia a pulso fijo ha subido un 6,0 %/.test(tr.why) && /apoya probar un FTP algo más alto/.test(tr.why), "la propuesta menciona la tendencia como apoyo, sin mover el FTP");
-  check(/resistencia: \+6,0 % en 3 semanas \(4 sesiones\)/.test(tr.note) && /Desacople medio de las últimas 5: 3,0 %/.test(tr.note) && tr.rows === 5, "tarjeta de potencia a pulso fijo con la tendencia, el desacople medio y la tabla");
+  check(/resistencia: \+6,0 % en 3 semanas \(4 sesiones\)/.test(tr.note) && /Desacople medio de los últimos 5 rodajes: 3,0 %/.test(tr.note) && tr.rows === 6, "tarjeta de potencia a pulso fijo con la tendencia, el desacople medio de los rodajes y la tabla");
 }
 
 (async () => {
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, acceptDownloads: true });
+  const context = await browser.newContext({ viewport: { width: 1100, height: 900 }, acceptDownloads: true }), page = await context.newPage();   // contexto propio: permite abrir una segunda pestaña
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));
   page.on("dialog", d => d.accept());   // acepta el aviso "beforeunload" al recargar con una sesión en curso

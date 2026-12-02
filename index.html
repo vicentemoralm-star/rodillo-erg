@@ -235,6 +235,7 @@ const fmt = s => { s = Math.max(0, Math.round(s)); return String(Math.floor(s/60
 const avg = (a, k) => { const v = a.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((p,c)=>p+c,0)/v.length : null; };
 const rnd = x => x == null ? "—" : Math.round(x);
 const dec = (x, n) => x.toFixed(n).replace(".", ",");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);   // texto de archivos o del almacén que va a innerHTML
 function log(m){ const el = $("log"); el.textContent += new Date().toLocaleTimeString() + "  " + m + "\n"; el.scrollTop = el.scrollHeight; }
 
 /* ---------- Ajustes guardados ---------- */
@@ -246,12 +247,12 @@ const store = {
   put(k, v){ try { localStorage.setItem("rodillo." + k, JSON.stringify(v)); } catch(e){} },   // escritura sin marca ni sincronización (al aplicar datos fusionados)
   set(k, v){
     this.put(k, v);
-    if (SYNC_KEYS.includes(k)){ const m = this.get("meta", {}); m[k] = Date.now(); this.put("meta", m); }
+    if (SYNC_KEYS.includes(k)){ const m = this.get("meta", {}); m[k] = Math.max(Date.now(), (m[k] || 0) + 1); this.put("meta", m); }   // nunca por debajo de la marca ya conocida
     if (SYNC_KEYS.includes(k) || SYNC_LISTS.includes(k)) scheduleSync();
   },
   del(k){
     let had = false; try { had = localStorage.getItem("rodillo." + k) != null; localStorage.removeItem("rodillo." + k); } catch(e){}
-    if (had && SYNC_KEYS.includes(k)){ const m = this.get("meta", {}); m[k] = Date.now(); this.put("meta", m); scheduleSync(); }   // borrar algo que no existía no es un cambio
+    if (had && SYNC_KEYS.includes(k)){ const m = this.get("meta", {}); m[k] = Math.max(Date.now(), (m[k] || 0) + 1); this.put("meta", m); scheduleSync(); }   // borrar algo que no existía no es un cambio
   }
 };
 // Estado de la sincronización (el resto del módulo está más abajo); va aquí porque store.set() lo consulta desde el arranque.
@@ -262,6 +263,11 @@ function scheduleSync(){ if (!syncReady()) return; clearTimeout(syncTimer); sync
 const okPlan = p => !!(p && p.wk && Array.isArray(p.wk.iv) && p.wk.iv.length && typeof p.made === "string" && Array.isArray(p.why));   // un plan guardado corrupto no debe romper el arranque
 const cfg = { ftp: store.get("ftp", null), startW: store.get("startW", 100), stepW: store.get("stepW", 20), wk: store.get("wk", "calib"), plan: okPlan(store.get("plan", null)) ? store.get("plan", null) : null };
 if (!cfg.plan) store.del("plan");
+(function migrateMeta(){   // datos guardados antes de las marcas: una marca mínima para que un valor guardado gane a uno nunca guardado
+  const m = store.get("meta", {}); let ch = false;
+  for (const k of SYNC_KEYS) if (m[k] == null && store.get(k, null) != null){ m[k] = 1; ch = true; }
+  if (ch) store.put("meta", m);
+})();
 
 /* ---------- Sesiones ---------- */
 const isCalib = wk => wk.id === "calib" || wk.zone === "calib";   // la calibración propuesta por el planificador lleva id "plan" y zona "calib"
@@ -582,19 +588,26 @@ function summarize(r){
                scaleMin:r.scaleMin ?? 1, scaleMax:r.scaleMax ?? 1, per, rpe:r.sessionRpe ?? null};
   out.ifac = np && r.ftpAtStart ? np / r.ftpAtStart : null;                                   // factor de intensidad, NP/FTP
   out.tss = out.ifac ? r.samples.length / 3600 * out.ifac * out.ifac * 100 : null;             // Training Stress Score (Coggan)
+  // Para el planificador: zona, minutos de trabajo completados, si se completaron todos los bloques y si fue una sesión dura
+  out.zone = r.wk.zone ?? ({ sweetspot:"ss", calib:"calib", endurance:"end" }[r.wk.id] ?? null);
   // Potencia a pulso fijo (eficiencia aeróbica de Friel): potencia normalizada dividida por el pulso medio en los tramos estables (bloques de
-  // trabajo o rodaje de al menos 8 min, saltando sus 3 primeros minutos para que el pulso se asiente). Desacople: caída de esa eficiencia
-  // entre la primera y la segunda mitad de los tramos (< 5 % = resistencia aeróbica sólida, según Friel). Solo con 15 min estables con dato.
-  const steady = [];
-  r.wk.iv.forEach((iv, i) => { if (iv.type !== "work" && iv.type !== "base") return; const s = r.samples.filter(x => x.i === i); if (s.length >= 480) steady.push(...s.slice(180)); });
-  const ok = steady.filter(x => x.p != null && x.hr != null && x.hr >= 90);
+  // trabajo o rodaje de al menos 8 min, saltando sus 3 primeros minutos para que el pulso se asiente), tomando solo los tramos a una misma
+  // intensidad (la que más tiempo suma), porque la eficiencia cambia con la potencia absoluta. Desacople: caída de esa eficiencia entre la
+  // primera y la segunda mitad, solo en rodajes de un único tramo continuo (resistencia, rodaje suave, tempo, recuperación) y con 20 min
+  // estables; en sesiones de intervalos la deriva del pulso es la respuesta esperada y no informa de la base aeróbica (Friel, < 5 % = sólida).
+  const groups = {};
+  r.wk.iv.forEach((iv, i) => {
+    if (iv.type !== "work" && iv.type !== "base") return;
+    const s = r.samples.filter(x => x.i === i); if (s.length < 480) return;
+    const key = Math.round((iv.p ?? (r.ftpAtStart ? iv.w / r.ftpAtStart : 0)) * 100), g = groups[key] = groups[key] || { s:[], blocks:0 };
+    g.s.push(...s.slice(180)); g.blocks++;
+  });
+  const dom = Object.values(groups).sort((a, b) => b.s.length - a.s.length)[0], ok = dom ? dom.s.filter(x => x.p != null && x.hr != null && x.hr >= 90) : [];
   if (ok.length >= 900){
     const efOf = a => normalizedPower(a.map(x => x.p)) / avg(a, "hr"), half = Math.floor(ok.length / 2);
     out.ef = efOf(ok); out.hrSteady = avg(ok, "hr"); out.pSteady = avg(ok, "p");
-    if (ok.length >= 1200){ const e1 = efOf(ok.slice(0, half)), e2 = efOf(ok.slice(half)); out.decoupling = (e1 - e2) / e1 * 100; }   // con 20 min estables (por debajo no es fiable, según TrainingPeaks)
+    if (ok.length >= 1200 && dom.blocks === 1 && /^(end|easy|tempo|rec)$/.test(out.zone)){ const e1 = efOf(ok.slice(0, half)), e2 = efOf(ok.slice(half)); out.decoupling = (e1 - e2) / e1 * 100; }
   }
-  // Para el planificador: zona, minutos de trabajo completados, si se completaron todos los bloques y si fue una sesión dura
-  out.zone = r.wk.zone ?? (r.wk.id === "sweetspot" ? "ss" : r.wk.id === "calib" ? "calib" : null);
   const workIv = per.filter(x => x.type === "work"), nbWork = r.wk.iv.filter(x => x.type === "work").length;
   out.work = Math.round(workIv.reduce((a, x) => a + Math.min(x.n, x.dur), 0) / 60);
   out.doneAll = nbWork > 0 && workIv.length === nbWork && workIv.every(x => x.done);   // un bloque saltado entero no tiene muestras y no está en `per`
@@ -672,7 +685,7 @@ function showResults(){
        (s.ef ? ' · <abbr title="Eficiencia aeróbica (Friel): potencia normalizada por pulsación en los tramos estables">eficiencia</abbr> ' + dec(s.ef, 2) + ' W/ppm' + (s.decoupling != null ? ' · desacople ' + dec(s.decoupling, 1) + ' %' : '') : '') +
        (s.hrSlope ? ' · el pulso sube ' + dec(s.hrSlope * 10, 1) + ' ppm cada 10 W' : '') + '</p>';
   h += '<div class="scroll"><table><thead><tr><th>Intervalo</th><th>Objetivo W</th><th>Potencia W</th><th>Pulso (últ. min)</th><th>Cadencia</th><th>Esfuerzo</th><th>Tiempo</th></tr></thead><tbody>';
-  for (const x of s.per) h += "<tr><td>" + x.name + "</td><td>" + x.w + "</td><td>" + rnd(x.p) + "</td><td>" + rnd(x.hr) + "</td><td>" + rnd(x.cad) + "</td><td>" + (x.rpe ?? "—") + "</td><td>" + fmt(x.n) + (x.done ? "" : " (parcial)") + "</td></tr>";
+  for (const x of s.per) h += "<tr><td>" + esc(x.name) + "</td><td>" + x.w + "</td><td>" + rnd(x.p) + "</td><td>" + rnd(x.hr) + "</td><td>" + rnd(x.cad) + "</td><td>" + (x.rpe ?? "—") + "</td><td>" + fmt(x.n) + (x.done ? "" : " (parcial)") + "</td></tr>";
   h += "</tbody></table></div>";
   $("resBody").innerHTML = h; $("results").classList.remove("hidden");
   const b = $("btnUseFtp");
@@ -806,7 +819,7 @@ function saveHistory(){
 function renderHistory(){
   const h = store.get("history", []); if (!h.length) return;
   $("history").innerHTML = "<table><thead><tr><th>Fecha</th><th>Sesión</th><th>Tiempo</th><th>Pot. media</th><th>NP</th><th>Pulso</th><th>Esfuerzo</th><th>TSS</th><th>FTP</th></tr></thead><tbody>" +
-    h.map(x => "<tr><td>" + new Date(x.date).toLocaleDateString() + "</td><td>" + x.name + "</td><td>" + fmt(x.secs) + "</td><td>" + x.avgP + "</td><td>" + x.np + "</td><td>" + x.avgHr + "</td><td>" + (x.rpe ?? "—") + "</td><td>" + (x.tss != null ? Math.round(x.tss) + (x.est ? "*" : "") : "—") + "</td><td>" + (x.ftp ?? "—") + (x.ftpNew && x.ftpNew !== x.ftp ? " → " + x.ftpNew : "") + "</td></tr>").join("") + "</tbody></table>" +
+    h.map(x => "<tr><td>" + new Date(x.date).toLocaleDateString() + "</td><td>" + esc(x.name) + "</td><td>" + fmt(x.secs) + "</td><td>" + esc(x.avgP) + "</td><td>" + esc(x.np) + "</td><td>" + esc(x.avgHr) + "</td><td>" + esc(x.rpe ?? "—") + "</td><td>" + (x.tss != null ? Math.round(x.tss) + (x.est ? "*" : "") : "—") + "</td><td>" + esc(x.ftp ?? "—") + (x.ftpNew && x.ftpNew !== x.ftp ? " → " + esc(x.ftpNew) : "") + "</td></tr>").join("") + "</tbody></table>" +
     (h.some(x => x.est) ? '<p class="muted" style="margin:6px 0 0">* TSS estimada (sesión sin FTP).</p>' : "");
 }
 function resetToSetup(){ lastRun = null; $("results").classList.add("hidden"); $("setup").classList.remove("hidden"); renderWkList(); refreshStart(); }
@@ -874,7 +887,7 @@ function entryLoad(x){
 // Historial de la app más entrenamientos externos, ordenados por fecha, cada uno con su TSS (exacto o estimado) y si fue una sesión dura.
 function loadEntries(){
   const h = store.get("history", []).map(x => {
-    const l = entryLoad(Object.assign({ src:"app" }, x)), zone = x.zone ?? (/Sweet spot/.test(x.name) ? "ss" : /Calibraci/.test(x.name) ? "calib" : null);
+    const l = entryLoad(Object.assign({ src:"app" }, x)), zone = x.zone ?? (/Sweet spot/.test(x.name) ? "ss" : /Calibraci/.test(x.name) ? "calib" : /^Resistencia/.test(x.name) ? "end" : null);
     return { key:"h" + x.key, date:x.date, name:x.name, secs:x.secs, tss:l.tss, est:l.est, hard:x.hard ?? (l.hard || (!!HARD_ZONES[zone] && x.secs >= 20 * 60)), zone, src:"app" };
   });
   const e = store.get("ext", []).map(x => { const l = entryLoad(x); return Object.assign({}, x, { key:"e" + x.key, tss:l.tss, est:l.est, hard:l.hard, zone:l.hard ? "ext" : null }); });
@@ -977,9 +990,9 @@ function decideSession(st, minutes, feel){
 }
 function pickHardZone(st, minutes){
   const ph = st.phase.id, recent = st.hardZones.filter(z => ROTATION[z]), slots = recent.map(z => ROTATION[z]);   // zonas de las últimas sesiones duras (la más reciente primero) y su slot
-  // Variantes: en el slot de umbral se alterna umbral estable y over-under (este solo tras completar un 2×10 estable, nivel ≥ 20);
+  // Variantes: en el slot de umbral se alterna umbral estable y over-under (este solo tras completar un 2×10 estable, es decir nivel ≥ 24);
   // en el de VO2max, bloques largos y series 30/15. Las dos variantes nuevas necesitan 40 min.
-  const thrVariant = () => { const last = recent.find(z => ROTATION[z] === "thr"); return last === "thr" && levels.thr >= 20 && minutes >= 40 ? "ou" : "thr"; };
+  const thrVariant = () => { const last = recent.find(z => ROTATION[z] === "thr"); return last === "thr" && levels.thr >= 24 && minutes >= 40 ? "ou" : "thr"; };   // 24 = nivel que queda tras completar el 2×10
   const vo2Variant = () => { const last = recent.find(z => ROTATION[z] === "vo2"); return last === "vo2" && minutes >= 40 ? "short" : "vo2"; };
   const WHY = { thr:"Ya manejas 3×10 de sweet spot: hoy umbral, el estímulo más directo sobre el FTP.",
                 ou:"Over-unders: bloques alternando 2 min justo bajo el FTP y 1 min por encima, el formato clásico de umbral de Allen y Coggan (práctica habitual, sin ensayo propio).",
@@ -1008,6 +1021,7 @@ const ZONES = {
 };
 const ROTATION = { ss:"ss", thr:"thr", ou:"thr", vo2:"vo2", short:"vo2" };   // zona → slot de la rotación sweet spot → umbral → VO2max
 const workOf = z => z.tab.map(([n, L]) => z.work ? z.work(n, L) : n * L);
+const fmtMin = x => Number.isInteger(x) ? String(x) : dec(x, 1);   // niveles con decimales (30/15: 19,5 min) con coma
 const nextLevel = (z, w) => { const t = workOf(z).filter(x => x > w); return t.length ? Math.min(...t) : w; };
 const prevLevel = (z, w) => { const t = workOf(z).filter(x => x < w); return t.length ? Math.max(...t) : Math.min(...workOf(z)); };
 // Construye la sesión de una zona para exactamente `minutes` minutos (salvo la recuperación, que puede ser más corta).
@@ -1056,8 +1070,8 @@ function buildPlan(zone, minutes, opts = {}){
     seg("Resistencia", extra, .65, "base");
     seg("Vuelta a la calma", cT + addCool, .5, "cool");
     name = z.name + " " + n + "×" + L; work = wrk(n, L);
-    if (opts.short){ if (work < levels[zone]) note = "Sesión intensa acortada por el afinamiento (" + work + " de tus " + levels[zone] + " min de nivel)."; }
-    else if (work < levels[zone]) note = "Tu nivel de " + ZONE_NAME[zone] + " es " + levels[zone] + " min de trabajo; en " + minutes + " min caben " + work + ".";
+    if (opts.short){ if (work < levels[zone]) note = "Sesión intensa acortada por el afinamiento (" + fmtMin(work) + " de tus " + fmtMin(levels[zone]) + " min de nivel)."; }
+    else if (work < levels[zone]) note = "Tu nivel de " + ZONE_NAME[zone] + " es " + fmtMin(levels[zone]) + " min de trabajo; en " + minutes + " min caben " + fmtMin(work) + ".";
   }
   return { wk:{ id:"plan", name, iv, zone, planned:work }, note };
 }
@@ -1086,12 +1100,15 @@ function proposePlan(minutes, feel){
   const st = trainingState(), d = decideSession(st, minutes, feel), b = buildPlan(d.zone, minutes, { cap:d.cap, short:d.short });
   const why = d.why.slice(); if (b.note) why.push(b.note);
   const tr = efTrend("end") || efTrend("ss");
-  if (tr && tr.pct >= 5) why.push("La potencia a pulso fijo ha subido un " + dec(tr.pct, 1) + " % en " + tr.weeks + " semanas: apoya probar un FTP algo más alto; una sesión de sweet spot completa en 6 o menos lo confirmará.");
+  if (tr && tr.pct >= 5){
+    if (st.tsb >= -10 && feel !== "cansado") why.push("La potencia a pulso fijo ha subido un " + dec(tr.pct, 1) + " % en " + tr.weeks + " semanas a la misma potencia: apoya probar un FTP algo más alto; una sesión de sweet spot completa en 6 o menos lo confirmará.");
+    else why.push("La potencia a pulso fijo ha subido un " + dec(tr.pct, 1) + " % en " + tr.weeks + " semanas, pero con esta forma puede ser fatiga (el pulso también baja cuando se acumula cansancio): no es concluyente.");
+  }
   else if (tr && tr.pct <= -5) why.push("La potencia a pulso fijo ha bajado un " + dec(-tr.pct, 1) + " % en " + tr.weeks + " semanas: ojo con el descanso, el calor o una infección; no es evidencia de que el FTP esté mal.");
   if (b.wk.zone && ZONES[b.wk.zone]){
     const z = b.wk.zone, nxt = nextLevel(ZONES[z], b.wk.planned);
-    why.push(nxt > levels[z] ? "Si lo completas al 100 % y lo sientes en 7 o menos, la próxima sesión de " + ZONE_NAME[z] + " sube a " + nxt + " min de trabajo."
-                             : "Como es más corta que tu nivel de " + ZONE_NAME[z] + " (" + levels[z] + " min), completarla no lo sube.");
+    why.push(nxt > levels[z] ? "Si lo completas al 100 % y lo sientes en 7 o menos, la próxima sesión de " + ZONE_NAME[z] + " sube a " + fmtMin(nxt) + " min de trabajo."
+                             : "Como es más corta que tu nivel de " + ZONE_NAME[z] + " (" + fmtMin(levels[z]) + " min), completarla no lo sube.");
   }
   const plan = { key:Date.now(), made:st.today, minutes, feel, ftp:cfg.ftp, wk:b.wk, why };
   cfg.plan = plan; store.set("plan", plan);
@@ -1104,9 +1121,9 @@ function updateLevels(r){
   if (r.levelBase == null) r.levelBase = levels[z];
   const tab = ZONES[z], w = r.wk.planned, before = r.levelBase, full = s.doneAll && s.scaleMin >= 1; let after = before, why;
   const low = s.doneAll && s.scaleMin < 1 ? "bajando la intensidad al " + Math.round(s.scaleMin * 100) + " %" : "";
-  if (full && s.rpe <= 7){ after = Math.max(before, nextLevel(tab, w)); why = "Completaste " + w + " min de " + ZONE_NAME[z] + " al 100 % con esfuerzo " + s.rpe + ": la próxima vez propongo " + after + " min de trabajo."; }
-  else if (s.rpe >= 9 || (!full && s.rpe >= 8)){ after = Math.min(prevLevel(tab, before), w); why = (s.doneAll ? "Completaste los bloques " + (low ? low + " y " : "") + "sintiéndolo en " + s.rpe : "No completaste los bloques y lo sentiste en " + s.rpe) + ": la próxima sesión de " + ZONE_NAME[z] + " baja a " + after + " min de trabajo."; }
-  else why = (s.doneAll ? (low ? "Completaste los bloques " + low : "Esfuerzo " + s.rpe) : "Sesión incompleta sin sentirla dura") + ": el nivel de " + ZONE_NAME[z] + " se mantiene en " + before + " min.";
+  if (full && s.rpe <= 7){ after = Math.max(before, nextLevel(tab, w)); why = "Completaste " + fmtMin(w) + " min de " + ZONE_NAME[z] + " al 100 % con esfuerzo " + s.rpe + ": la próxima vez propongo " + fmtMin(after) + " min de trabajo."; }
+  else if (s.rpe >= 9 || (!full && s.rpe >= 8)){ after = s.doneAll ? prevLevel(tab, before) : Math.min(prevLevel(tab, before), w); why = (s.doneAll ? "Completaste los bloques " + (low ? low + " y " : "") + "sintiéndolo en " + s.rpe : "No completaste los bloques y lo sentiste en " + s.rpe) + ": la próxima sesión de " + ZONE_NAME[z] + " baja a " + fmtMin(after) + " min de trabajo."; }   // completada: un escalón desde el nivel; incompleta: nunca más de lo que no se completó
+  else why = (s.doneAll ? (low ? "Completaste los bloques " + low : "Esfuerzo " + s.rpe) : "Sesión incompleta sin sentirla dura") + ": el nivel de " + ZONE_NAME[z] + " se mantiene en " + fmtMin(before) + " min.";
   if (after !== levels[z]){ levels[z] = after; store.set("levels", levels); }
   return why;
 }
@@ -1293,10 +1310,10 @@ function renderLoad(){
   $("nextTbl").innerHTML = n + "</tbody>";
   if (!ext.length){ $("extList").innerHTML = '<span class="muted">Ninguno todavía.</span>'; return; }
   $("extList").innerHTML = "<table><thead><tr><th>Fecha</th><th>Actividad</th><th>Tiempo</th><th>Pot. media</th><th>NP</th><th>Pulso</th><th>TSS</th><th>Esfuerzo</th><th></th></tr></thead><tbody>" +
-    ext.slice(0, 60).map(e => { const l = entryLoad(e); return "<tr><td>" + new Date(e.date).toLocaleDateString() + "</td><td>" + e.name + (e.sport && e.sport !== "ciclismo" ? " (" + e.sport + ")" : "") + "</td><td>" + fmt(e.secs) + "</td><td>" + (e.avgP ?? "—") + "</td><td>" + (e.np ?? "—") + "</td><td>" + (e.avgHr ?? "—") + "</td><td>" +
+    ext.slice(0, 60).map(e => { const l = entryLoad(e); return "<tr><td>" + new Date(e.date).toLocaleDateString() + "</td><td>" + esc(e.name) + (e.sport && e.sport !== "ciclismo" ? " (" + esc(e.sport) + ")" : "") + "</td><td>" + fmt(e.secs) + "</td><td>" + esc(e.avgP ?? "—") + "</td><td>" + esc(e.np ?? "—") + "</td><td>" + esc(e.avgHr ?? "—") + "</td><td>" +
       Math.round(l.tss) + (l.est ? " <span class='muted'>est.</span>" : "") + (l.hard ? " <span class='muted'>dura</span>" : "") + "</td><td>" + (e.np && cfg.ftp ? (e.rpe ?? "—") :
-      '<select data-key="' + e.key + '" class="extRpe"><option value="">—</option>' + Array.from({ length:10 }, (_, i) => '<option value="' + (i + 1) + '"' + (e.rpe === i + 1 ? " selected" : "") + ">" + (i + 1) + "</option>").join("") + "</select>") +
-      '</td><td><button data-del="' + e.key + '" title="Quitar">×</button></td></tr>'; }).join("") + "</tbody></table>" + (ext.length > 60 ? '<p class="muted">Se muestran las 60 más recientes de ' + ext.length + '.</p>' : "");
+      '<select data-key="' + esc(e.key) + '" class="extRpe"><option value="">—</option>' + Array.from({ length:10 }, (_, i) => '<option value="' + (i + 1) + '"' + (e.rpe === i + 1 ? " selected" : "") + ">" + (i + 1) + "</option>").join("") + "</select>") +
+      '</td><td><button data-del="' + esc(e.key) + '" title="Quitar">×</button></td></tr>'; }).join("") + "</tbody></table>" + (ext.length > 60 ? '<p class="muted">Se muestran las 60 más recientes de ' + ext.length + '.</p>' : "");
 }
 function showPlan(plan){
   if (!plan) return;
@@ -1304,7 +1321,7 @@ function showPlan(plan){
   $("planName").textContent = plan.wk.name;
   $("planDur").textContent = Math.round(plan.wk.iv.reduce((a, x) => a + x.dur, 0) / 60) + " min" + (plan.made !== dayKey(Date.now()) ? " · propuesta del " + dayOf(plan.made).toLocaleDateString() + ", vuelve a pedirla" : "");
   const lines = plan.wk.zone === "calib" ? plan.why : plan.why.concat(planText(wkPreview, trainingState()));
-  $("planWhy").innerHTML = lines.map(w => "<li>" + w + "</li>").join("");
+  $("planWhy").innerHTML = lines.map(w => "<li>" + esc(w) + "</li>").join("");
   $("planOut").classList.remove("hidden"); $("planMsg").textContent = "";
   render();
 }
@@ -1314,7 +1331,11 @@ function showPlan(plan){
 // frente a la fecha en las últimas 8 semanas, con al menos 4 sesiones y 3 semanas de separación. Devuelve el cambio en % entre el primer
 // y el último punto de la recta, o null.
 function efTrend(zone, now = Date.now()){
-  const since = now - 56 * 86400000, h = store.get("history", []).filter(x => x.ef && x.zone === zone && Date.parse(x.date) >= since && Date.parse(x.date) <= now).map(x => ({ t:Date.parse(x.date) / 86400000, ef:x.ef })).sort((a, b) => a.t - b.t);
+  const since = now - 56 * 86400000, all = store.get("history", []).filter(x => x.ef && x.zone === zone && Date.parse(x.date) >= since && Date.parse(x.date) <= now);
+  // La eficiencia sube con la potencia absoluta aunque la fisiología no cambie (el pulso no pasa por el origen): solo se comparan sesiones
+  // rodadas a la misma potencia (±3 % de la mediana de la potencia estable), es decir, pulso a potencia fija.
+  const ps = all.map(x => x.pS).filter(v => v != null).sort((a, b) => a - b), med = ps.length ? ps[Math.floor(ps.length / 2)] : null;
+  const h = all.filter(x => x.pS != null && med && Math.abs(x.pS - med) <= .03 * med).map(x => ({ t:Date.parse(x.date) / 86400000, ef:x.ef })).sort((a, b) => a.t - b.t);
   if (h.length < 4 || h[h.length - 1].t - h[0].t < 21) return null;
   const mt = avg(h, "t"), me = avg(h, "ef"), b = h.reduce((a, x) => a + (x.t - mt) * (x.ef - me), 0) / h.reduce((a, x) => a + (x.t - mt) ** 2, 0);
   const first = me + b * (h[0].t - mt), last = me + b * (h[h.length - 1].t - mt);
@@ -1325,12 +1346,12 @@ function renderEfficiency(){
   if (!h.length){ $("efNote").textContent = "Con banda de pulso, cada sesión con 15 min estables guarda su eficiencia aeróbica (vatios por pulsación). A igual pulso, más vatios es más forma; se compara entre sesiones de la misma zona."; $("efTbl").innerHTML = ""; return; }
   const notes = [];
   for (const z of ["end", "ss", "tempo", "thr", "easy"]){ const t = efTrend(z); if (t) notes.push(ZONE_NAME[z] + ": " + (t.pct >= 0 ? "+" : "") + dec(t.pct, 1) + " % en " + t.weeks + " semanas (" + t.n + " sesiones)"); }
-  const decs = h.filter(x => x.dec != null).slice(0, 5), dm = decs.length ? avg(decs, "dec") : null;
+  const decs = h.filter(x => x.dec != null && /^(end|easy|tempo|rec)$/.test(x.zone)).slice(0, 5), dm = decs.length ? avg(decs, "dec") : null;
   $("efNote").textContent = (notes.length ? "Tendencia de la eficiencia: " + notes.join("; ") + ". " : "Hacen falta 4 sesiones de la misma zona en 3 semanas para ver una tendencia. ") +
-    (dm != null ? "Desacople medio de las últimas " + decs.length + ": " + dec(dm, 1) + " % (" + (dm <= 5 ? "bueno, por debajo del 5 %" : "alto: la base aeróbica aún no aguanta la duración") + "). " : "") +
+    (dm != null ? "Desacople medio de los últimos " + decs.length + " rodajes: " + dec(dm, 1) + " % (" + (dm <= 5 ? "bueno, por debajo del 5 %" : "alto: la base aeróbica aún no aguanta la duración") + "). " : "") +
     "El pulso también sube con el calor, la cafeína, la deshidratación o el cansancio: una tendencia necesita varias semanas y condiciones parecidas.";
   $("efTbl").innerHTML = "<table><thead><tr><th>Fecha</th><th>Sesión</th><th>Pulso estable</th><th>Potencia estable</th><th>W/ppm</th><th>Desacople</th></tr></thead><tbody>" +
-    h.map(x => "<tr><td>" + new Date(x.date).toLocaleDateString() + "</td><td>" + x.name + "</td><td>" + (x.hrS ?? "—") + "</td><td>" + (x.pS ?? "—") + "</td><td>" + dec(x.ef, 2) + "</td><td>" + (x.dec != null ? dec(x.dec, 1) + " %" : "—") + "</td></tr>").join("") + "</tbody></table>";
+    h.map(x => "<tr><td>" + new Date(x.date).toLocaleDateString() + "</td><td>" + esc(x.name) + "</td><td>" + esc(x.hrS ?? "—") + "</td><td>" + esc(x.pS ?? "—") + "</td><td>" + dec(+x.ef, 2) + "</td><td>" + (x.dec != null ? dec(+x.dec, 1) + " %" : "—") + "</td></tr>").join("") + "</tbody></table>";
 }
 
 /* ---------- Semana: reparto de sesiones por días ---------- */
@@ -1341,13 +1362,17 @@ function weekPlan(now = Date.now()){
   const done = loadEntries(), virtual = [], rows = [];
   for (let i = 0; i < 7; i++){
     const k = addDays(monday, i), es = done.filter(e => dayKey(Date.parse(e.date)) === k);
-    const planned = wd[i] || (k === today && !!cfg.plan && cfg.plan.made === today);   // hoy cuenta si hay una propuesta pedida, aunque no sea día marcado
+    const pending = cfg.plan && cfg.plan.made === today && !planDone(cfg.plan) ? cfg.plan : null;   // la propuesta de hoy, si se pidió y no se hizo
+    const planned = wd[i] || (k === today && !!pending), doneTss = es.reduce((a, e) => a + e.tss, 0);
     const row = { day:k, past:k < today, today:k === today, planned, entries:es.map(e => ({ name:e.name, tss:e.tss, hard:e.hard, secs:e.secs })) };
-    if (k >= today && planned && !es.some(e => e.hard)){
-      const st = trainingState(dayOf(k).getTime(), virtual), d = decideSession(st, minutes, "normal"), b = buildPlan(d.zone, minutes, { cap:d.cap, short:d.short });
-      const tss = b.wk.iv.reduce((a, x) => a + x.dur / 3600 * x.p * x.p * 100, 0), zone = b.wk.zone, hard = !!HARD_ZONES[zone] && b.wk.planned >= 8;
-      row.proposal = { name:b.wk.name, minutes:Math.round(b.wk.iv.reduce((a, x) => a + x.dur, 0) / 60), tss, zone, hard, why:d.why[d.why.length - 1] };
-      virtual.push({ key:"v" + k, date:dayOf(k).toISOString(), name:b.wk.name, secs:row.proposal.minutes * 60, tss, est:true, hard, zone, src:"plan" });
+    const estOf = wk => wk.iv.reduce((a, x) => a + x.dur / 3600 * (x.p ?? 0) * (x.p ?? 0) * 100, 0), mins = wk => Math.round(wk.iv.reduce((a, x) => a + x.dur, 0) / 60);
+    const propose = (wk, why) => { const zone = wk.zone, hard = zone === "calib" || (!!HARD_ZONES[zone] && wk.planned >= 8), tss = estOf(wk);
+      row.proposal = { name:wk.name, minutes:mins(wk), tss, zone, hard, why };
+      virtual.push({ key:"v" + k, date:dayOf(k).toISOString(), name:wk.name, secs:mins(wk) * 60, tss, est:true, hard, zone, src:"plan" }); };
+    if (k >= today && planned && !es.some(e => e.hard) && !(k === today && doneTss >= 20 && !pending)){   // hoy ya entrenado sin propuesta pendiente: no se añade una segunda
+      if (!cfg.ftp){ if (!virtual.length) propose(Object.assign(buildWorkout("calib"), { zone:"calib", planned:0 }), "Sin FTP: primero la calibración."); }
+      else if (k === today && pending) propose(buildWorkout("plan"), "La propuesta de hoy.");
+      else { const st = trainingState(dayOf(k).getTime(), virtual), d = decideSession(st, minutes, "normal"); propose(buildPlan(d.zone, minutes, { cap:d.cap, short:d.short }).wk, d.why[d.why.length - 1]); }
     }
     rows.push(row);
   }
@@ -1357,73 +1382,117 @@ function renderWeek(){
   const w = weekPlan(), fmtDay = k => dayOf(k).toLocaleDateString(undefined, { weekday:"short", day:"numeric" });
   let h = "<thead><tr><th>Día</th><th>Hecho</th><th>Previsto</th><th>min</th><th>TSS</th></tr></thead><tbody>", total = 0, hard = 0;
   for (const r of w.rows){
-    const done = r.entries.map(e => e.name + (e.hard ? " (dura)" : "")).join(", "), doneTss = r.entries.reduce((a, e) => a + e.tss, 0);
-    const prop = r.proposal ? r.proposal.name + (r.proposal.hard ? " (dura)" : "") : r.past ? "" : r.planned ? "" : "descanso";
+    const done = r.entries.map(e => esc(e.name) + (e.hard ? " (dura)" : "")).join(", "), doneTss = r.entries.reduce((a, e) => a + e.tss, 0);
+    const prop = r.proposal ? esc(r.proposal.name) + (r.proposal.hard ? " (dura)" : "") : r.past ? "" : r.planned ? "" : "descanso";
     total += doneTss + (r.proposal ? r.proposal.tss : 0); hard += r.entries.filter(e => e.hard).length + (r.proposal && r.proposal.hard ? 1 : 0);
     h += "<tr" + (r.today ? ' style="font-weight:600"' : "") + "><td>" + fmtDay(r.day) + (r.today ? " (hoy)" : "") + "</td><td>" + (done || "—") + "</td><td>" + (prop || "—") + "</td><td>" +
          (r.proposal ? r.proposal.minutes : r.entries.length ? Math.round(r.entries.reduce((a, e) => a + e.secs, 0) / 60) : "") + "</td><td>" + (doneTss || r.proposal ? Math.round(doneTss + (r.proposal ? r.proposal.tss : 0)) : "") + "</td></tr>";
   }
   $("weekTbl").innerHTML = h + "</tbody>";
   $("weekNote").textContent = "Con " + w.minutes + " min por sesión en los días marcados: " + Math.round(total) + " TSS en la semana (previstos " + Math.round(w.target) + "), " + hard + (hard === 1 ? " sesión dura" : " sesiones duras") +
-    ". Lo previsto para los próximos días es orientativo y se recalcula cada día con lo que hagas.";
+    ". Lo previsto para los próximos días es orientativo y se recalcula cada día con lo que hagas." + (cfg.ftp ? "" : " Sin FTP, la semana empieza por la calibración.");
 }
 
 /* ---------- Copia de seguridad y sincronización ---------- */
 // Exporta todo lo que vale la pena conservar (no la sesión en curso). `mergeData` es pura y conmutativa: escalares por marca de tiempo,
 // historial y externas por unión de claves (gana la entrada con `at` más reciente) y lápidas para los borrados.
+// Todo sale del almacén, no de la memoria de la pestaña (otra pestaña puede haber escrito después). `exportedAt` solo va en la descarga.
 function exportData(){
-  const d = { v:1, exportedAt:new Date().toISOString(), meta:store.get("meta", {}), history:store.get("history", []), ext:store.get("ext", []), extDel:store.get("extDel", {}) };
+  const meta = store.get("meta", {}), lim = Date.now() + CLOCK_SLACK; let ch = false;   // una marca por delante del reloj (hora mal puesta) se recorta y se guarda recortada, para que una corrección posterior pueda superarla
+  for (const k of Object.keys(meta)) if (meta[k] > lim){ meta[k] = lim; ch = true; }
+  if (ch) store.put("meta", meta);
+  const d = { v:1, meta, history:store.get("history", []), ext:store.get("ext", []), extDel:store.get("extDel", {}) };
   SYNC_KEYS.forEach(k => { const v = store.get(k, null); if (v != null) d[k] = v; });
-  d.goal = Object.assign({}, goal); d.levels = Object.assign({}, levels);   // siempre completos, aunque nunca se hayan guardado
   return d;
 }
+const canon = v => v && typeof v === "object" ? (Array.isArray(v) ? "[" + v.map(canon).join(",") + "]" : "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}") : JSON.stringify(v);
+const CLOCK_SLACK = 86400000, informed = x => Object.values(x).filter(v => v != null).length;
+// Fusión pura, conmutativa e idempotente: escalares por marca (empate: el de forma canónica mayor), entradas por clave (gana la marca `at`
+// más reciente; empate: la más informada y después la canónica mayor), lápidas por marca. Las marcas por delante del reloj se recortan a un día.
 function mergeData(a, b){
   a = a || {}; b = b || {};
+  const lim = Date.now() + CLOCK_SLACK, clampT = t => Math.min(+t || 0, lim);
   const out = { v:1, meta:{}, extDel:{} }, ma = a.meta || {}, mb = b.meta || {};
   for (const k of SYNC_KEYS){
-    const ta = ma[k] || 0, tb = mb[k] || 0, ha = a[k] != null, hb = b[k] != null;
-    const v = ha && hb ? (tb > ta ? b[k] : a[k]) : ha ? (tb > ta ? null : a[k]) : hb ? (ta > tb ? null : b[k]) : null;   // un borrado más reciente también gana
+    const ta = clampT(ma[k]), tb = clampT(mb[k]), ha = a[k] != null, hb = b[k] != null;
+    let v = null;
+    if (ha && hb) v = tb > ta ? b[k] : ta > tb ? a[k] : canon(b[k]) > canon(a[k]) ? b[k] : a[k];
+    else if (ha) v = tb > ta ? null : a[k];   // un borrado con marca más reciente gana
+    else if (hb) v = ta > tb ? null : b[k];
     if (v != null) out[k] = v; if (ta || tb) out.meta[k] = Math.max(ta, tb);
   }
+  const better = (x, y) => { const ax = clampT(x.at), ay = clampT(y.at); if (ax !== ay) return ax > ay; const ix = informed(x), iy = informed(y); if (ix !== iy) return ix > iy; return canon(x) > canon(y); };
   const hist = {};
-  for (const x of (a.history || []).concat(b.history || [])){ const y = hist[x.key]; if (!y || (x.at || 0) > (y.at || 0) || ((x.at || 0) === (y.at || 0) && x.rpe != null && y.rpe == null)) hist[x.key] = x; }
+  for (const x of (a.history || []).concat(b.history || [])){ const y = hist[x.key]; if (!y || better(x, y)) hist[x.key] = x; }
   out.history = Object.values(hist).sort((x, y) => Date.parse(y.date) - Date.parse(x.date)).slice(0, 200);
-  for (const d of [a.extDel || {}, b.extDel || {}]) for (const [k, t] of Object.entries(d)) out.extDel[k] = Math.max(out.extDel[k] || 0, t);
+  for (const d of [a.extDel || {}, b.extDel || {}]) for (const [k, t] of Object.entries(d)) out.extDel[k] = Math.max(out.extDel[k] || 0, clampT(t));
   const ext = {};
-  for (const x of (a.ext || []).concat(b.ext || [])){ const y = ext[x.key]; if (!y || (x.at || 0) > (y.at || 0)) ext[x.key] = x; }
-  out.ext = Object.values(ext).filter(x => !(out.extDel[x.key] > (x.at || 0))).sort((x, y) => y.key - x.key).slice(0, 500);
+  for (const x of (a.ext || []).concat(b.ext || [])){ const y = ext[x.key]; if (!y || better(x, y)) ext[x.key] = x; }
+  out.ext = Object.values(ext).filter(x => !(out.extDel[x.key] > clampT(x.at))).sort((x, y) => y.key - x.key).slice(0, 500);
   const old = Date.now() - 90 * 86400000; for (const k of Object.keys(out.extDel)) if (out.extDel[k] < old) delete out.extDel[k];
   return out;
 }
-const canon = v => v && typeof v === "object" ? (Array.isArray(v) ? "[" + v.map(canon).join(",") + "]" : "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}") : JSON.stringify(v);
-// Aplica un conjunto de datos fusionado: almacén, variables en memoria y pantalla.
-function applyData(d){
-  for (const k of SYNC_KEYS){ if (d[k] != null) store.put(k, d[k]); else store.del(k); }
-  store.put("history", d.history || []); store.put("ext", d.ext || []); store.put("extDel", d.extDel || {}); store.put("meta", d.meta || {});
+// Limpia una copia o un archivo remoto antes de fusionarlo: solo claves conocidas, tipos correctos, nombres como texto acotado;
+// lo inválido se descarta y se cuenta en `dropped`.
+const GOAL_OK = { aim:v => ["ftp", "base", "maintain", "event"].includes(v), eventDate:v => v == null || (typeof v === "string" && !isNaN(Date.parse(v))), days:v => typeof v === "number" && v >= 1 && v <= 7,
+                  weekdays:v => v == null || (Array.isArray(v) && v.length === 7 && v.every(b => typeof b === "boolean")), ramp:v => ["normal", "suave"].includes(v), lthr:v => v == null || (typeof v === "number" && v > 0), seedHours:v => v == null || (typeof v === "number" && v >= 0) };
+function cleanData(d){
+  if (!d || typeof d !== "object" || Array.isArray(d)) throw new Error("no es una copia de Rodillo ERG");
+  const num = v => typeof v === "number" && isFinite(v), str = (v, n = 80) => typeof v === "string" ? v.slice(0, n) : null;
+  const okEntry = e => e && typeof e === "object" && num(e.key) && typeof e.date === "string" && !isNaN(Date.parse(e.date)) && num(e.secs) && e.secs > 0;
+  const out = { v:1, meta:{}, extDel:{} }, h = Array.isArray(d.history) ? d.history : [], e = Array.isArray(d.ext) ? d.ext : [];
+  for (const k of SYNC_KEYS){
+    const v = d[k]; if (v == null) continue;
+    if (k === "goal"){ if (v && typeof v === "object" && !Array.isArray(v)){ const g = {}; for (const key of Object.keys(GOAL_DEF)) if (v[key] !== undefined && GOAL_OK[key](v[key])) g[key] = v[key]; out.goal = g; } }
+    else if (k === "levels"){ if (v && typeof v === "object" && !Array.isArray(v)){ const l = {}; for (const key of Object.keys(LEVELS_DEF)) if (num(v[key]) && v[key] > 0) l[key] = v[key]; out.levels = l; } }
+    else if (k === "plan"){ if (okPlan(v) && v.wk.iv.every(i => i && num(i.dur) && typeof i.name === "string")) out.plan = v; }
+    else if (num(v)) out[k] = v;
+  }
+  if (d.meta && typeof d.meta === "object") for (const [k, t] of Object.entries(d.meta)) if (SYNC_KEYS.includes(k) && num(t)) out.meta[k] = t;
+  out.history = h.filter(okEntry).map(x => Object.assign({}, x, { name:str(x.name) || "Sesión" }));
+  out.ext = e.filter(okEntry).map(x => Object.assign({}, x, { name:str(x.name) || "Actividad", sport:str(x.sport, 20) }));
+  if (d.extDel && typeof d.extDel === "object" && !Array.isArray(d.extDel)) for (const [k, t] of Object.entries(d.extDel)) if (num(t)) out.extDel[k] = t;
+  out.dropped = h.length - out.history.length + e.length - out.ext.length;
+  return out;
+}
+// Vuelve a leer del almacén lo que otra pestaña pudo cambiar, y repinta.
+function hydrate(){
   cfg.ftp = store.get("ftp", null); cfg.startW = store.get("startW", 100); cfg.stepW = store.get("stepW", 20);
   cfg.plan = okPlan(store.get("plan", null)) ? store.get("plan", null) : null;
   for (const k of Object.keys(goal)) delete goal[k]; Object.assign(goal, GOAL_DEF, store.get("goal", {}));
   for (const k of Object.keys(levels)) delete levels[k]; Object.assign(levels, LEVELS_DEF, store.get("levels", {}));
+}
+function refreshUI(){
   $("inFtp").value = cfg.ftp ?? ""; $("inStart").value = cfg.startW; $("inStep").value = cfg.stepW; $("inMin").value = store.get("minutes", 60);
   for (const [id, k] of Object.entries(GOAL_INPUTS)) $(id).value = goal[k] ?? "";
   renderWeekdays(); renderHistory(); renderWkList(); renderLoad(); if (cfg.plan) showPlan(cfg.plan); else $("planOut").classList.add("hidden"); refreshStart();
 }
+// Aplica un conjunto de datos fusionado: almacén, variables en memoria y pantalla.
+function applyData(d){
+  for (const k of SYNC_KEYS){ if (d[k] != null) store.put(k, d[k]); else if (store.get(k, null) != null) store.put(k, null); }
+  store.put("history", d.history || []); store.put("ext", d.ext || []); store.put("extDel", d.extDel || {}); store.put("meta", d.meta || {});
+  hydrate(); refreshUI();
+}
 function backupName(){ return "rodillo-copia-" + dayKey(Date.now()) + ".json"; }
+const sameData = (a, b) => canon(mergeData(a, null)) === canon(mergeData(b, null));   // comparación normalizada (orden, recortes, sin exportedAt)
+const newKeys = (after, before, list) => after[list].filter(x => !before[list].some(y => y.key === x.key)).length;
 async function restoreFile(f){
   try {
-    const d = JSON.parse(await f.text());
-    if (!d || d.v !== 1 || !Array.isArray(d.history) || !Array.isArray(d.ext)) throw new Error("no es una copia de Rodillo ERG");
-    const before = exportData(), merged = mergeData(before, d);
+    const raw = JSON.parse(await f.text());
+    if (!raw || raw.v !== 1 || !Array.isArray(raw.history) || !Array.isArray(raw.ext)) throw new Error("no es una copia de Rodillo ERG");
+    const d = cleanData(raw), before = exportData(), merged = mergeData(before, d);
     applyData(merged);
-    $("backupMsg").textContent = "Copia fusionada: " + merged.history.length + " sesiones (" + (merged.history.length - before.history.length) + " nuevas) y " + merged.ext.length + " externas (" + (merged.ext.length - before.ext.length) + " nuevas).";
+    const gone = newKeys(before, merged, "ext") + newKeys(before, merged, "history");
+    $("backupMsg").textContent = "Copia fusionada: " + merged.history.length + " sesiones (" + newKeys(merged, before, "history") + " nuevas) y " + merged.ext.length + " externas (" + newKeys(merged, before, "ext") + " nuevas)" +
+      (gone ? ", " + gone + " quitadas por borrados registrados en la copia" : "") + (d.dropped ? ", " + d.dropped + " entradas inválidas descartadas" : "") + ".";
     scheduleSync();
   } catch(e){ $("backupMsg").textContent = "No se pudo restaurar: " + e.message; }
 }
 // Sincronización con un repositorio privado de GitHub (API de contenidos): bajar, fusionar, aplicar y subir si hay diferencias.
 const b64enc = s => btoa(unescape(encodeURIComponent(s))), b64dec = s => decodeURIComponent(escape(atob(s.replace(/\s/g, ""))));
 function setSyncMsg(m){ $("syncMsg").textContent = m; }
-async function ghFetch(method, body){
-  const url = "https://api.github.com/repos/" + sync.repo + "/contents/" + sync.path.split("/").map(encodeURIComponent).join("/");
+async function ghFetch(method, body, path){
+  const url = "https://api.github.com/repos/" + sync.repo + (path ?? "/contents/" + sync.path.split("/").map(encodeURIComponent).join("/"));
   const r = await fetch(url, { method, cache:"no-store", headers:Object.assign({ Authorization:"Bearer " + sync.token, Accept:"application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28" }, body ? { "Content-Type":"application/json" } : {}), body:body ? JSON.stringify(body) : undefined });
   if (r.status === 404 && method === "GET") return null;
   if (!r.ok){ const e = new Error(r.status === 401 ? "token rechazado" : r.status === 404 ? "repositorio no encontrado o sin permiso" : "GitHub respondió " + r.status); e.status = r.status; throw e; }
@@ -1434,22 +1503,30 @@ async function syncNow(){
   if (syncBusy){ syncAgain = true; return "ocupado"; }
   syncBusy = true; clearTimeout(syncTimer); setSyncMsg("Sincronizando…");
   try {
+    if (sync.checkedRepo !== sync.repo){   // la primera vez con cada repositorio: tiene que ser privado (el archivo lleva pulso, fechas y nombres)
+      const info = await ghFetch("GET", null, "");
+      if (!info || info.private === false) throw new Error("el repositorio es público: hazlo privado en GitHub antes de sincronizar");
+      sync.checkedRepo = sync.repo; store.put("sync", sync);
+    }
     for (let attempt = 0; attempt < 3; attempt++){
       const g = await ghFetch("GET"); let remote = null, sha = null;
-      if (g){ sha = g.sha; try { remote = JSON.parse(b64dec(g.content)); } catch(e){ throw new Error("el archivo remoto no es una copia válida"); } }
+      if (g){ sha = g.sha; try { remote = cleanData(JSON.parse(b64dec(g.content))); } catch(e){ throw new Error("el archivo remoto no es una copia válida"); } }
+      hydrate();   // por si otra pestaña escribió
       const local = exportData(), merged = mergeData(local, remote);
-      if (canon(merged) !== canon(local)) applyData(merged);
-      if (!g || canon(merged) !== canon(remote)){
+      if (!sameData(merged, local)) applyData(merged);
+      if (!g || !sameData(merged, remote)){
         try {
           const put = await ghFetch("PUT", Object.assign({ message:"Rodillo ERG " + new Date().toISOString(), content:b64enc(JSON.stringify(merged)) }, sha ? { sha } : {}));
           sha = put.content.sha;
-        } catch(e){ if ((e.status === 409 || e.status === 422) && attempt < 2) continue; throw e; }   // otro dispositivo subió entre medio: se vuelve a fusionar
+        } catch(e){   // otro dispositivo subió entre medio: se vuelve a bajar y a fusionar
+          if (e.status === 409 || e.status === 422){ if (attempt < 2) continue; throw new Error("otro dispositivo está subiendo a la vez; vuelve a intentarlo en un momento"); }
+          throw e;
+        }
       }
       sync.sha = sha; sync.lastAt = Date.now(); store.put("sync", sync);
       setSyncMsg("Sincronizado " + new Date().toLocaleTimeString() + ".");
       return "ok";
     }
-    throw new Error("demasiados conflictos seguidos");
   } catch(e){ setSyncMsg("No se pudo sincronizar: " + e.message); return "error: " + e.message; }
   finally { syncBusy = false; if (syncAgain){ syncAgain = false; scheduleSync(); } }
 }
@@ -1519,7 +1596,7 @@ function refreshStart(){
 
 /* ---------- Inicio ---------- */
 function renderWkList(){
-  $("wkList").innerHTML = wkList().map(w => '<label data-id="' + w.id + '"><input type="radio" name="wk" id="wk-' + w.id + '" value="' + w.id + '"' + (w.id === cfg.wk ? " checked" : "") + '><span><strong>' + w.name + '</strong><br><small>' + w.short + '</small></span></label>').join("");
+  $("wkList").innerHTML = wkList().map(w => '<label data-id="' + w.id + '"><input type="radio" name="wk" id="wk-' + w.id + '" value="' + w.id + '"' + (w.id === cfg.wk ? " checked" : "") + '><span><strong>' + esc(w.name) + '</strong><br><small>' + esc(w.short) + '</small></span></label>').join("");
 }
 renderWkList();
 $("wkList").addEventListener("change", e => { cfg.wk = e.target.value; store.set("wk", cfg.wk); refreshStart(); });
@@ -1595,10 +1672,11 @@ $("extList").addEventListener("click", e => {
 });
 $("extList").addEventListener("change", e => { const k = e.target.dataset.key; if (!k) return; const ext = store.get("ext", []), x = ext.find(y => String(y.key) === k); if (x){ x.rpe = +e.target.value || null; x.at = Date.now(); store.set("ext", ext); dataChanged(); } });
 /* Copia de seguridad y sincronización */
-$("btnBackup").onclick = () => { download(backupName(), JSON.stringify(exportData(), null, 1), "application/json"); $("backupMsg").textContent = "Copia descargada."; };
+$("btnBackup").onclick = () => { download(backupName(), JSON.stringify(Object.assign({ exportedAt:new Date().toISOString() }, exportData()), null, 1), "application/json"); $("backupMsg").textContent = "Copia descargada."; };
+window.addEventListener("storage", e => { if (e.key && e.key.startsWith("rodillo.") && e.key !== "rodillo.run" && !run){ hydrate(); refreshUI(); } });   // otra pestaña escribió
 $("inRestore").addEventListener("change", e => { if (e.target.files[0]) restoreFile(e.target.files[0]); e.target.value = ""; });
 $("inSyncRepo").value = sync.repo; $("inSyncToken").value = sync.token;
-$("inSyncRepo").addEventListener("input", e => { sync.repo = e.target.value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, ""); sync.sha = null; store.put("sync", sync); });
+$("inSyncRepo").addEventListener("input", e => { sync.repo = e.target.value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, ""); sync.sha = null; sync.checkedRepo = null; store.put("sync", sync); });
 $("inSyncToken").addEventListener("input", e => { sync.token = e.target.value.trim(); sync.sha = null; store.put("sync", sync); });
 $("btnSync").onclick = () => { if (!syncReady()) setSyncMsg("Indica el repositorio (usuario/nombre) y el token."); else syncNow(); };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && syncTimer){ clearTimeout(syncTimer); syncTimer = null; syncNow(); } });
