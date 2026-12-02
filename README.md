@@ -20,6 +20,7 @@ Durante la sesión:
 - **Pausa**: botón o barra espaciadora. En pausa el rodillo baja a 60 W como máximo.
 - **Saltar intervalo** y **Terminar y enfriar** acortan la sesión; los intervalos no completados salen como "parcial" en el resultado.
 - La sesión se guarda cada 10 segundos. Si el navegador se cierra o se recarga, al volver a abrir la app ofrece continuarla, ver su resultado o descartarla.
+- Al terminar, la pregunta de esfuerzo (1-10) queda a la vista con el número elegido marcado: se puede corregir hasta empezar otra sesión, y el resultado y los niveles se recalculan con la nueva respuesta.
 
 ## Planificador: "tengo 53 minutos"
 

@@ -13,7 +13,7 @@
   --ink:#f4f6f8; --muted:#9aa3b2; --dim:#6b7383;
   --accent:#c9f33a; --accent-ink:#0f1116; --accent-dim:rgba(201,243,58,.16);
   --target:#ffffff; --power:#c9f33a; --hr:#ff5c6c; --ok:#c9f33a; --warn:#ffb648; --danger:#ff6464;
-  --work:#c9f33a; --rest:#4b5363;
+  --work:#c9f33a; --rest:#4b5363; --rest2:#5c6578;
   --font:"Barlow","Segoe UI",Roboto,system-ui,-apple-system,sans-serif;
   --display:"Barlow Condensed","Barlow","Arial Narrow","Roboto Condensed",sans-serif-condensed,"Segoe UI",Roboto,sans-serif;
   --mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
@@ -58,19 +58,21 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .hidden{display:none !important}
 .muted{color:var(--muted)} .small{font-size:.9rem}
 .setup{display:flex;flex-direction:column;gap:16px}
-.bar-plan{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-end;padding:14px 18px}
-.bar-plan .q{font-family:var(--display);font-style:italic;font-weight:700;font-size:1.2rem;padding-bottom:8px;margin-right:4px}
+.bar-plan{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;padding:14px 18px}
+.bar-plan .min{display:inline-flex;align-items:center;gap:6px} .bar-plan .min input{width:90px}
+.bar-plan .q{font-family:var(--display);font-style:italic;font-weight:700;font-size:1.2rem;margin-right:4px}
 .heroRow{display:grid;grid-template-columns:minmax(0,2fr) minmax(250px,1fr);gap:16px}
 .hero{position:relative;overflow:hidden;min-height:320px;display:flex;flex-direction:column;justify-content:flex-end;padding:22px;isolation:isolate;background:var(--mtn) center 65% / cover no-repeat,var(--surface)}
 .hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(15,17,22,.88) 0%,rgba(15,17,22,.55) 40%,rgba(15,17,22,.08) 100%),linear-gradient(0deg,rgba(15,17,22,.92) 0%,rgba(15,17,22,.25) 50%,rgba(15,17,22,0) 100%)}
 .hero .title{font-family:var(--display);font-style:italic;font-weight:800;font-size:clamp(2.1rem,5vw,3.6rem);line-height:1;margin:10px 0 4px;text-shadow:0 2px 14px rgba(0,0,0,.6)}
 .hero .sub{font-family:var(--display);font-style:italic;font-weight:600;font-size:1.25rem;color:#e6e9ee}
 .hero .desc{color:var(--muted);max-width:62ch;margin:8px 0 0;font-size:.95rem}
+.hero .sub,.hero .desc{text-shadow:0 1px 8px rgba(0,0,0,.7)}
 .hero .cta{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:14px}
 .hero .cta button.primary{font-size:1.3rem;padding:12px 24px}
 .hero .cta button.primary::before{content:"▶";font-size:.8em;margin-right:10px}
 .week .bars{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:72px;margin:12px 0 6px}
-.week .bars i{display:block;border-radius:4px 4px 0 0;background:var(--surface2);min-height:4px}
+.week .bars i{display:block;border-radius:4px 4px 0 0;background:var(--line2);min-height:4px}
 .week .bars i.done{background:var(--accent)} .week .bars i.plan{background:var(--accent-dim);box-shadow:inset 0 0 0 1px var(--accent)}
 .week .days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font-size:.8rem;color:var(--muted);padding-bottom:12px;border-bottom:1px solid var(--line)}
 .week .days span.hoy{color:var(--accent);font-weight:700}
@@ -91,10 +93,21 @@ button:disabled{opacity:.4;cursor:not-allowed}
 input[type=number],input[type=date],input[type=text],input[type=password],select{font:inherit;color:var(--ink);background:var(--surface2);border:1px solid var(--line2);border-radius:10px;padding:9px 10px}
 input[type=number]{width:110px}
 input[type=file]{font:inherit;color:var(--muted);max-width:260px}
+input[type=file]::file-selector-button{font:inherit;font-weight:600;color:var(--ink);background:var(--surface2);border:1px solid var(--line2);border-radius:10px;padding:7px 12px;margin-right:10px;cursor:pointer}
+::placeholder{color:var(--muted);opacity:1}
+summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+#inWeekdays{flex:none}
 input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:16px;height:16px;margin:0 2px}
-.more{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.more{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
 .full{grid-column:1/-1}
-.live{padding:0;overflow:hidden}
+.live{padding:0;overflow:clip}
+.live.idle .live-head{background:var(--surface)} .live.idle .live-head::before{display:none}
+body.paused .live-head .left{color:var(--warn)} body.paused .metric.main .v{color:var(--muted)} body.paused #btnPause{background:var(--warn);border-color:var(--warn);color:var(--accent-ink)}
+.live-head .pill+.pill{margin-left:6px} body:not(.running) #livePill{display:none}
+.pill.state{border-color:var(--line2);color:var(--ink)} .pill.state .dot{background:var(--accent)} .pill.bad{border-color:var(--warn);color:var(--warn)} .pill.bad .dot{background:var(--warn)}
+#btnStop{border-color:rgba(255,100,100,.5);color:#ffb3b3}
+button.link{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;font-weight:600;cursor:pointer;border-radius:0}
+#wmFtp.na,#wmTarget.na{font-family:var(--font);font-style:normal;font-weight:500;font-size:1rem;color:var(--muted)}
 .live-head{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:flex-end;justify-content:space-between;padding:18px 18px 14px;min-height:96px;position:relative;background:var(--mtn) center 62% / cover no-repeat}
 .live-head::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,17,22,.9) 0%,rgba(15,17,22,.55) 55%,rgba(15,17,22,.2) 100%),linear-gradient(0deg,rgba(15,17,22,.7) 0%,rgba(15,17,22,0) 60%)}
 .live-head>*{position:relative}
@@ -107,9 +120,10 @@ body.running .live-head{min-height:150px}
 .metric .k{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
 .metric .v{font-family:var(--display);font-style:italic;font-weight:800;font-variant-numeric:tabular-nums;font-size:clamp(2.6rem,6vw,4.4rem);line-height:1.05}
 .metric.main .v{color:var(--accent);font-size:clamp(3.4rem,8vw,6.2rem)}
-.metric .v.hr{color:var(--hr)}
+.metric .v .hr{color:var(--hr)}
+.metric .v .unit{font-family:var(--font);font-style:normal;font-weight:600;font-size:.3em;color:var(--muted);margin-left:7px}
 .metric .u{color:var(--muted);font-size:.95rem}
-.metric .u b{color:var(--ink);font-family:var(--display);font-style:italic;font-size:1.35rem}
+.metric.main .tgt{margin-top:6px;color:var(--muted);font-size:1rem} .metric.main .tgt b{color:var(--ink);font-family:var(--display);font-style:italic;font-weight:800;font-size:2.4rem;line-height:1;margin:0 2px}
 .chartwrap{padding:10px 18px 0}
 canvas{width:100%;height:240px;display:block}
 .live-foot{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:12px 18px 18px}
@@ -123,6 +137,7 @@ canvas{width:100%;height:240px;display:block}
 #btnPause:hover{background:#d8ff4f}
 .controls .scale-ctl{display:inline-flex;align-items:center;gap:6px}
 .controls .scale-ctl span{font-family:var(--display);font-style:italic;font-weight:700;font-variant-numeric:tabular-nums;min-width:4.5ch;text-align:center;font-size:1.1rem}
+.controls .scale-ctl span:not(.muted){color:var(--accent)}
 body:not(.running) .metrics,body:not(.running) .live-foot{display:none}
 body.running #histCard,body.running #logCard{display:none}
 .rpe{border:2px solid var(--accent)}
@@ -134,7 +149,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line)}
 th:first-child,td:first-child{text-align:left}
 th{font-size:.76rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
-.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(90deg,var(--surface) 30%,rgba(23,26,32,0)) 0 0/32px 100% no-repeat local,linear-gradient(270deg,var(--surface) 30%,rgba(23,26,32,0)) 100% 0/32px 100% no-repeat local,linear-gradient(90deg,rgba(0,0,0,.55),rgba(0,0,0,0)) 0 0/14px 100% no-repeat scroll,linear-gradient(270deg,rgba(0,0,0,.55),rgba(0,0,0,0)) 100% 0/14px 100% no-repeat scroll}   /* sombras en los bordes solo mientras queda tabla por desplazar */
 .big{font-family:var(--display);font-style:italic;font-weight:800;font-size:2.6rem;color:var(--accent);line-height:1.1}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #btnFit{border-color:var(--accent);color:var(--accent)}
@@ -143,24 +158,28 @@ abbr{text-decoration:underline dotted var(--dim)}
 details summary{cursor:pointer}
 #log{font-family:var(--mono);font-size:.78rem;color:var(--muted);white-space:pre-wrap;max-height:120px;overflow:auto;margin:0}
 @media (max-width:900px){
-  .app{grid-template-columns:1fr}
-  .side{position:static;height:auto;flex-direction:row;align-items:center;gap:10px;padding:10px 14px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
+  .app{grid-template-columns:minmax(0,1fr)}   /* minmax(0,…): las tablas anchas se desplazan dentro de .scroll en vez de ensanchar la página */
+  .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 14px 6px;border-right:0;border-bottom:1px solid var(--line)}
   .brand{font-size:1.2rem;padding:0} .brand svg{width:28px;height:28px}
-  .nav{flex-direction:row;gap:2px;margin-left:auto} .nav a{padding:7px 10px;white-space:nowrap;font-size:.9rem} .nav a svg{display:none}
+  .nav{flex:1 0 100%;flex-direction:row;justify-content:space-between;gap:0;margin:0} .nav a{padding:6px 6px;white-space:nowrap;font-size:.88rem} .nav a svg{display:none}
   .side-foot{display:none}
   .wrap{padding:14px 14px 32px;gap:14px}
   h1{font-size:2rem}
-  .heroRow{grid-template-columns:1fr}
-  .hero{min-height:260px;padding:18px}
+  .conn button{font-size:.85rem;padding:6px 10px}
+  .heroRow{display:contents} .hero{order:-1} .week{order:1}   /* en el móvil, primero la sesión de hoy */
+  .hero{min-height:260px;padding:18px;background-position:center 20%}
+  .hero::after{background:linear-gradient(0deg,rgba(15,17,22,.96) 0%,rgba(15,17,22,.8) 50%,rgba(15,17,22,.3) 100%)}
+  .bar-plan{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px 14px;padding:14px}
+  .bar-plan .q,.bar-plan #btnPlan{grid-column:1/-1} .bar-plan #btnPlan{justify-self:start}
   .metrics{grid-template-columns:1fr 1fr;padding:12px 14px 0} .metric.main{grid-column:1/-1}
   .chartwrap{padding:8px 10px 0} canvas{height:200px}
   .live-head{padding:14px} .live-foot{padding:10px 14px 14px}
-  .live-foot{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);z-index:2}
   #btnPause{width:100%;font-size:1.3rem;padding:14px}
   .controls{width:100%} .controls button:not(#btnPause){flex:1 1 30%}
   .controls .scale-ctl{margin-left:auto}
-  body.running .conn button{font-size:.8rem;padding:5px 9px}
-  body.running .nav,body.running .side-foot,body.running .top .date{display:none}
+  body.running .side,body.running .top .date{display:none}   /* en sesión, la cabecera del móvil se reduce a título y conexión */
+  body.running h1{font-size:1.3rem}
+  body.running .conn{flex-wrap:nowrap;overflow-x:auto;max-width:100%} body.running .conn button{font-size:.8rem;padding:5px 9px;white-space:nowrap}
 }
 </style>
 </head>
@@ -171,7 +190,7 @@ details summary{cursor:pointer}
     <nav class="nav" id="nav">
       <a href="#hoy" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Hoy</a>
       <a href="#semana"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Semana</a>
-      <a href="#entrenos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-7M11 20V5M17 20v-10M2 20h20"/></svg>Entrenamientos</a>
+      <a href="#entrenos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-7M11 20V5M17 20v-10M2 20h20"/></svg>Sesiones</a>
       <a href="#progreso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>Progreso</a>
       <a href="#ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h12M20 17h0"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></svg>Ajustes</a>
     </nav>
@@ -198,8 +217,8 @@ details summary{cursor:pointer}
   <section id="setup" class="setup">
     <div class="card bar-plan" id="hoy">
       <span class="q">¿Cuánto tiempo tienes hoy?</span>
-      <label class="fields" style="flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)">Minutos disponibles<input type="number" id="inMin" min="10" max="300" step="1"></label>
-      <span class="fields" style="gap:10px;align-items:center;padding-bottom:9px"><span class="muted" style="font-size:.85rem">¿Cómo estás?</span><label class="inline"><input type="radio" name="feel" id="feel-normal" value="normal" checked>normal</label><label class="inline"><input type="radio" name="feel" id="feel-cansado" value="cansado">cansado</label></span>
+      <label class="min"><input type="number" id="inMin" min="10" max="300" step="1" aria-label="Minutos disponibles"><span class="muted">min</span></label>
+      <span class="fields" style="gap:10px;align-items:center"><span class="muted" style="font-size:.85rem">¿Cómo estás?</span><label class="inline"><input type="radio" name="feel" id="feel-normal" value="normal" checked>normal</label><label class="inline"><input type="radio" name="feel" id="feel-cansado" value="cansado">cansado</label></span>
       <button class="primary" id="btnPlan">Proponer sesión</button>
     </div>
     <div class="heroRow">
@@ -228,13 +247,13 @@ details summary{cursor:pointer}
 
   <section id="live" class="card live">
     <div class="live-head">
-      <div><span class="pill" id="ivTag">Perfil de potencia</span><span class="name" id="ivName">Elige una sesión y conecta el rodillo</span><div class="muted small" id="ivNext"></div><div class="muted small" id="ivAvg"></div></div>
-      <div class="left-box"><span class="left" id="ivLeft">--:--</span><span class="muted small" id="leftLbl"></span></div>
+      <div><span class="pill" id="ivTag">Perfil de potencia</span><span class="pill state hidden" id="livePill"><span class="dot"></span><span id="liveTxt"></span></span><span class="name" id="ivName">Elige una sesión y conecta el rodillo</span><div class="muted small" id="ivNext"></div><div class="muted small" id="ivAvg"></div></div>
+      <div class="left-box"><span class="left" id="ivLeft"></span><span class="muted small" id="leftLbl"></span></div>
     </div>
     <div class="metrics" aria-live="off">
-      <div class="metric main"><div class="k">Potencia actual</div><div class="v" id="vPower">—</div><div class="u">W · objetivo <b id="vTarget">—</b> W <span id="uTarget"></span></div></div>
-      <div class="metric"><div class="k">Cadencia</div><div class="v" id="vCad">—</div><div class="u">rpm</div></div>
-      <div class="metric"><div class="k">Pulso</div><div class="v hr" id="vHr">—</div><div class="u">ppm</div></div>
+      <div class="metric main"><div class="k">Potencia actual</div><div class="v"><span id="vPower">—</span><span class="unit">W</span></div><div class="tgt">Objetivo <b id="vTarget">—</b> W <span id="uTarget"></span></div></div>
+      <div class="metric"><div class="k">Cadencia</div><div class="v"><span id="vCad">—</span><span class="unit">rpm</span></div></div>
+      <div class="metric"><div class="k">Pulso</div><div class="v"><span class="hr" id="vHr">—</span><span class="unit">ppm</span></div></div>
     </div>
     <div class="chartwrap"><canvas id="chart" aria-label="Perfil de la sesión"></canvas></div>
     <div class="live-foot">
@@ -282,7 +301,8 @@ details summary{cursor:pointer}
       <details style="margin-top:8px"><summary class="muted">Próximas semanas</summary><div class="scroll"><table id="nextTbl"></table></div></details>
     </div>
     <div class="card full" id="progreso">
-      <h2>Carga de entrenamiento y objetivo</h2>
+      <h2>Progreso</h2>
+      <p class="muted" style="margin:-6px 0 12px">Carga de entrenamiento y objetivo.</p>
       <div class="fields">
         <label>Objetivo<select id="inAim"><option value="ftp">Subir el FTP</option><option value="base">Base aeróbica</option><option value="maintain">Mantener</option><option value="event">Preparar un evento</option></select></label>
         <label>Fecha del evento<input type="date" id="inEvent"></label>
@@ -420,10 +440,10 @@ const WK = [
    short:"Escalones de 3 min sin llegar al fallo. Unos 30 min.",
    desc:"Diez minutos fáciles y luego escalones de 3 minutos. Al final de cada escalón marcas qué tan duro fue. Cuando marques 7 o más, la app pasa sola a la vuelta a la calma. No hay que llegar al límite."},
   {id:"endurance", name:"Resistencia 45 min", needsFtp:true,
-   short:"35 min al 65% del FTP.",
+   short:"35 min al 65 % del FTP.",
    desc:"Rodaje continuo al 65% del FTP. Debería sentirse entre 3 y 4 de 10 y permitir hablar normal."},
   {id:"sweetspot", name:"Sweet spot 3×8", needsFtp:true,
-   short:"3 bloques de 8 min al 88% del FTP. 47 min.",
+   short:"3 bloques de 8 min al 88 % del FTP. 47 min.",
    desc:"Tres bloques de 8 minutos al 88% del FTP con 4 minutos suaves entre medio. Si al final lo sientes en 6 de 10 o menos, la app propone subir el FTP."}
 ];
 // Lista de sesiones: la propuesta del planificador (si la hay) y las fijas.
@@ -432,7 +452,7 @@ function wkList(){
   if (!cfg.plan) return WK;
   const p = cfg.plan, stale = p.made !== dayKey(Date.now()), min = Math.round(p.wk.iv.reduce((a, x) => a + x.dur, 0) / 60);
   return [{ id:"plan", name:"Plan de hoy: " + p.wk.name, needsFtp:p.wk.zone !== "calib", desc:p.wk.zone === "calib" ? p.why[0] : planText(buildWorkout("plan")),
-            short:(planDone(p) ? "Ya hecha. " : stale ? "Propuesta del " + dayOf(p.made).toLocaleDateString() + ". " : "") + min + " min." }].concat(WK);
+            short:(planDone(p) ? "Ya hecha. " : stale ? "Propuesta del " + dayOf(p.made).toLocaleDateString() + ". " : "") + (heroSummary(buildWorkout("plan")) || min + " min") + "." }].concat(WK);
 }
 
 /* ---------- Estado en vivo ---------- */
@@ -779,7 +799,7 @@ function summarize(r){
 function finish(){
   writeTarget(50);
   lastRun = run; run = null; store.del("run"); $("btnSim").disabled = false;
-  document.body.classList.remove("running"); $("pageTitle").textContent = "Resultado";
+  document.body.classList.remove("running", "paused"); $("pageTitle").textContent = "Resultado";
   try { wakeLock && wakeLock.release(); } catch(e){}
   RUN_BTNS.forEach(b => $(b).disabled = true);
   beep(1320, .4);
@@ -1665,13 +1685,15 @@ function render(){
     $("ivNext").textContent = run.stopAfter != null && run.idx < run.wk.iv.length - 1 ? "Después: vuelta a la calma" : nx ? "Después: " + nx.name + " a " + targetOf(nx) + " W" : "Último intervalo";
     const ap = avg(run.samples.filter(x => x.i === run.idx), "p");
     $("ivAvg").textContent = ap != null ? "Media del intervalo " + Math.round(ap) + " W" : "";
-    $("scaleLbl").textContent = Math.round(run.scale * 100) + " %";
+    const pct = Math.round(run.scale * 100); $("scaleLbl").textContent = pct + " %"; $("scaleLbl").classList.toggle("muted", pct === 100);   // en lima si la sesión está escalada
+    document.body.classList.toggle("paused", !run.on); $("live").classList.remove("idle");
     const total = run.wk.iv.reduce((a, x) => a + x.dur, 0);
     $("ivLeft").textContent = fmt(iv.dur - run.tInt); $("leftLbl").textContent = run.on ? "restantes" : "en pausa";
     $("totTime").textContent = fmt(run.tTot); $("totDur").textContent = fmt(total); $("progBar").style.width = Math.min(100, run.tTot / total * 100) + "%";
   } else {
-    $("vTarget").textContent = "—"; $("uTarget").textContent = ""; $("ivAvg").textContent = ""; $("scaleLbl").textContent = "100 %"; $("leftLbl").textContent = "";
-    if (!lastRun){ const tot = wkPreview ? wkPreview.iv.reduce((a,x)=>a+x.dur,0) : 0; $("ivTag").textContent = "Perfil de potencia"; $("ivName").textContent = wkPreview ? wkPreview.name : "Elige una sesión"; $("ivNext").textContent = wkPreview ? "Duración máxima " + Math.round(tot / 60) + " min" : ""; $("ivLeft").textContent = "--:--"; $("totTime").textContent = "00:00"; $("totDur").textContent = wkPreview ? fmt(tot) : "--:--"; $("progBar").style.width = "0"; }
+    $("vTarget").textContent = "—"; $("uTarget").textContent = ""; $("ivAvg").textContent = ""; $("scaleLbl").textContent = "100 %"; $("scaleLbl").classList.add("muted"); $("leftLbl").textContent = "";
+    document.body.classList.remove("paused"); $("live").classList.toggle("idle", !lastRun);   // sin sesión, la cabecera del perfil va lisa (la cordillera ya está en la tarjeta grande)
+    if (!lastRun){ const tot = wkPreview ? wkPreview.iv.reduce((a,x)=>a+x.dur,0) : 0; $("ivTag").textContent = "Perfil de potencia"; $("ivName").textContent = wkPreview ? wkPreview.name : "Elige una sesión"; $("ivNext").textContent = wkPreview ? "Duración máxima " + Math.round(tot / 60) + " min" : ""; $("ivLeft").textContent = ""; $("totTime").textContent = "00:00"; $("totDur").textContent = wkPreview ? fmt(tot) : "--:--"; $("progBar").style.width = "0"; }
     else { $("ivTag").textContent = "Resumen"; $("ivName").textContent = "Sesión terminada"; $("ivNext").textContent = ""; $("ivLeft").textContent = fmt(lastRun.tTot || 0); $("leftLbl").textContent = "en total"; }
   }
   const askRun = run && run.askIdx != null, askEnd = !run && lastRun && !isCalib(lastRun.wk);   // tras responder sigue visible para poder corregir la respuesta
@@ -1700,18 +1722,19 @@ function draw(){
   wk.iv.forEach((iv, i) => {   // bloques de calidad en lima, el resto en gris; el intervalo en curso, más vivo
     starts.push(t);
     const quality = iv.type === "work" || iv.type === "step", cur = src && src === run && i === run.idx, x0 = X(t) + .5, x1 = X(t + iv.dur) - 1, y0 = Y(iv.w * sc);
-    g.globalAlpha = cur ? 1 : quality ? .7 : .9; g.fillStyle = quality ? col("--work") : col("--rest");
+    g.globalAlpha = cur ? 1 : quality ? .7 : .9; g.fillStyle = quality ? col("--work") : cur ? col("--rest2") : col("--rest");
     g.fillRect(x0, y0, x1 - x0, H - padB - y0);
-    if (cur){ g.globalAlpha = .5; g.fillStyle = "#ffffff"; g.fillRect(x0, y0, x1 - x0, 2); }
+    if (cur){ g.globalAlpha = .9; g.strokeStyle = "#ffffff"; g.lineWidth = 2; g.strokeRect(x0 + 1, y0 + 1, Math.max(0, x1 - x0 - 2), Math.max(0, H - padB - y0 - 2)); }   // contorno: se ve en lima y en gris
     t += iv.dur;
   });
   g.globalAlpha = 1;
-  const line = (key, color, width, scale) => { g.beginPath(); g.strokeStyle = color; g.lineWidth = width; let pen = false, n = {}; samples.forEach(s => { n[s.i] = (n[s.i] || 0) + 1; const v = s[key]; if (v == null){ pen = false; return; } const x = X(starts[s.i] + n[s.i]), y = scale(v); pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true; }); g.stroke(); };
+  const HALO = "rgba(15,17,22,.75)";
+  const line = (key, color, width, scale) => { g.beginPath(); let pen = false, n = {}; samples.forEach(s => { n[s.i] = (n[s.i] || 0) + 1; const v = s[key]; if (v == null){ pen = false; return; } const x = X(starts[s.i] + n[s.i]), y = scale(v); pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true; }); g.lineWidth = width + 2.5; g.strokeStyle = HALO; g.stroke(); g.lineWidth = width; g.strokeStyle = color; g.stroke(); };   // halo oscuro: la línea se ve también sobre el bloque lima
   line("hr", col("--hr"), 1.4, v => padT + (H - padB - padT) * (1 - (v - 50) / 150));
   line("p", col("--target"), 1.8, Y);
   if (run){   // cursor blanco con el tiempo transcurrido en una etiqueta lima
     const x = X(starts[run.idx] + run.tInt + run.frac), lbl = fmt(run.tTot);
-    g.strokeStyle = "#ffffff"; g.lineWidth = 2; g.beginPath(); g.moveTo(x, padT - 4); g.lineTo(x, H - padB); g.stroke();
+    g.beginPath(); g.moveTo(x, padT - 4); g.lineTo(x, H - padB); g.strokeStyle = HALO; g.lineWidth = 5; g.stroke(); g.strokeStyle = "#ffffff"; g.lineWidth = 2; g.stroke();
     g.font = "bold 12px " + col("--font"); const tw = g.measureText(lbl).width + 14, lx = Math.min(Math.max(x - tw / 2, padL), W - tw);
     g.fillStyle = col("--accent"); g.beginPath(); g.roundRect ? g.roundRect(lx, 2, tw, 18, 6) : g.rect(lx, 2, tw, 18); g.fill();
     g.fillStyle = col("--accent-ink"); g.fillText(lbl, lx + 7, 15);
@@ -1725,29 +1748,38 @@ function refreshStart(){
   if (!def){ def = WK[0]; cfg.wk = def.id; store.set("wk", cfg.wk); const r = $("wk-" + def.id); if (r) r.checked = true; }   // id guardado que ya no existe
   const needs = def.needsFtp && !cfg.ftp, trainer = sim || (bt.trainerDev && bt.trainerDev.gatt.connected), pending = !$("resume").classList.contains("hidden");
   $("btnStart").disabled = needs || !trainer || pending;
-  $("startHint").textContent = pending ? "Primero decide qué hacer con la sesión sin terminar." : needs ? "Primero haz la calibración o escribe tu FTP." : !trainer ? "Conecta el rodillo (o activa el modo simulación) para empezar." : "";
+  const hint = $("startHint");
+  if (pending) hint.textContent = "Primero decide qué hacer con la sesión sin terminar.";
+  else if (needs) hint.textContent = "Primero haz la calibración o escribe tu FTP.";
+  else if (!trainer){   // la nota lleva a la acción que falta
+    hint.innerHTML = "Para empezar, " + ($("btnTrainer").disabled ? "" : '<button class="link" id="hintTrainer">conecta el rodillo</button> o ') + '<button class="link" id="hintSim">activa la simulación</button>.';
+    if ($("hintTrainer")) $("hintTrainer").onclick = () => $("btnTrainer").click();
+    $("hintSim").onclick = () => $("btnSim").click();
+  } else hint.textContent = "";
   $("wkDesc").textContent = def.desc;
   wkPreview = needs ? null : buildWorkout(cfg.wk);
   document.querySelectorAll("#wkList label").forEach(l => l.classList.toggle("sel", l.dataset.id === cfg.wk));
-  const isPlan = def.id === "plan";
-  $("heroTag").textContent = isPlan ? "Sesión de hoy" : def.id === "calib" ? "Primer paso" : "Sesión elegida";
+  const isPlan = def.id === "plan", done = isPlan && planDone(cfg.plan), stale = isPlan && !done && cfg.plan.made !== dayKey(Date.now());
+  $("heroTag").textContent = done ? "Hecha hoy" : stale ? "Propuesta de otro día" : isPlan ? "Sesión de hoy" : def.id === "calib" ? "Primer paso" : "Sesión elegida";
   $("heroName").textContent = isPlan ? def.name.replace(/^Plan de hoy: /, "") : def.name;
-  $("heroSub").textContent = heroSummary(wkPreview) || def.short;
-  const erg = sim ? "Simulación" : trainer ? (bt.ctrlOk ? "ERG activo" : "Sin control") : null;
-  $("ergTxt").textContent = erg || ""; $("ergPill").classList.toggle("hidden", !erg);
-  $("wmFtp").textContent = cfg.ftp ? cfg.ftp + " W" : "—";
+  $("heroSub").textContent = (done ? "Ya hecha · " : "") + (heroSummary(wkPreview) || def.short);
+  $("btnStart").textContent = done ? "Repetir sesión" : "Iniciar sesión";
+  const erg = sim ? "Simulación" : trainer ? (bt.ctrlOk ? "ERG activo" : "Sin control") : run ? "Rodillo desconectado" : null, bad = erg === "Sin control" || erg === "Rodillo desconectado";
+  $("ergTxt").textContent = erg || ""; $("ergPill").classList.toggle("hidden", !erg); $("ergPill").classList.toggle("bad", bad);
+  $("liveTxt").textContent = erg || ""; $("livePill").classList.toggle("hidden", !erg); $("livePill").classList.toggle("bad", bad);   // el mismo estado, en la cabecera de la sesión
+  $("wmFtp").textContent = cfg.ftp ? cfg.ftp + " W" : "sin definir"; $("wmFtp").classList.toggle("na", !cfg.ftp);
   const main = wkPreview && !isCalib(wkPreview) ? wkPreview.iv.filter(x => x.type === "work" || x.type === "base").map(x => x.w) : [];
-  $("wmTarget").textContent = main.length ? Math.max(...main) + " W" : "—";
+  $("wmTarget").textContent = main.length ? Math.max(...main) + " W" : wkPreview && isCalib(wkPreview) ? "por escalones" : "—"; $("wmTarget").classList.toggle("na", !main.length);
   render();
 }
 // Resumen corto de la sesión para la tarjeta grande: "3 × 8 min al 88 % (175 W) · 50 min".
 function heroSummary(wk){
   if (!wk) return "";
   const tot = Math.round(wk.iv.reduce((a, x) => a + x.dur, 0) / 60), f = cfg.ftp, pct = x => x.p != null ? Math.round(x.p * 100) : f ? Math.round(x.w / f * 100) : null;
-  const at = x => { const p = pct(x); return p ? " al " + p + " %" + (f ? " (" + x.w + " W)" : "") : ""; };
+  const at = x => { const p = pct(x); return p ? " al " + p + "\u00a0%" + (f ? " (" + x.w + "\u00a0W)" : "") : ""; };   // espacios indivisibles: que no se parta "88 %" 
   const steps = wk.iv.filter(x => x.type === "step"), work = wk.iv.filter(x => x.type === "work"), base = wk.iv.filter(x => x.type === "base");
   let s = "";
-  if (steps.length) s = "Escalones de " + Math.round(steps[0].dur / 60) + " min desde " + steps[0].w + " W; termina cuando marques 7";
+  if (steps.length) s = "Escalones de " + Math.round(steps[0].dur / 60) + " min desde " + steps[0].w + "\u00a0W; termina cuando marques 7";
   else if (wk.zone === "short" || wk.zone === "ou") s = wk.name;
   else if (work.length) s = work.length + " × " + Math.round(work[0].dur / 60) + " min" + at(work[0]);
   else if (base.length) s = Math.round(base[0].dur / 60) + " min" + at(base[0]);
